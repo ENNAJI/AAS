@@ -28,6 +28,11 @@ def root_dir(cfg: dict) -> Path:
     return Path(cfg.get("exercices_dir") or "~/Documents/AAS/Exercices").expanduser()
 
 
+def downloads_dir(cfg: dict) -> Path:
+    """Articles téléchargés par DOI ou identifiant arXiv : à côté du dossier des exercices."""
+    return root_dir(cfg).parent / "Téléchargements"
+
+
 class Exercise:
     def __init__(self, path: Path):
         self.path = path

@@ -40,7 +40,7 @@ from textual.widgets import (
 )
 from textual.widgets.option_list import Option
 
-from . import CREDIT, exercises, journals, review
+from . import CREDIT, exercises, journals, review, search
 from .config import load_config, output_dir, save_config
 from .documents import SUPPORTED, ArticleDocument, load_document
 from .pipeline import ALL_STEPS, REVIEW_IDS, SOURCES, STEPS, Analysis, Event, Options
@@ -225,7 +225,7 @@ class DocumentScreen(Screen):
             with Vertical(id="left"):
                 yield Label("[b]2. Article scientifique[/b]")
                 yield Label(f"[dim]{', '.join(sorted(SUPPORTED))}[/]")
-                yield Input(placeholder="Chemin du fichier puis Entrée", id="path")
+                yield Input(placeholder="Chemin du fichier, DOI ou identifiant arXiv, puis Entrée", id="path")
                 yield ArticleTree(self.app.start_dir, id="tree")
             with TabbedContent(id="tabs"):
                 with TabPane("Structure", id="tab-structure"), VerticalScroll():
@@ -759,7 +759,26 @@ class DocumentScreen(Screen):
 
     @on(Input.Submitted, "#path")
     def _typed(self, event: Input.Submitted) -> None:
-        self.load(Path(event.value.strip()).expanduser())
+        path = Path(event.value.strip()).expanduser()
+        if not path.exists() and search.parse_identifier(event.value):
+            self.query_one("#preview", Static).update(f"Recherche du PDF en accès ouvert de {escape(event.value.strip())}…")
+            self.fetch(event.value.strip())
+            return
+        self.load(path)
+
+    @work(thread=True, exclusive=True)
+    def fetch(self, ident: str) -> None:  # téléchargement hors du fil de l'interface
+        try:
+            path = search.fetch_open_access(ident, self.app.cfg, exercises.downloads_dir(self.app.cfg))
+        except Exception as e:
+            self.app.call_from_thread(self.query_one("#preview", Static).update, f"[red]{escape(str(e))}[/]")
+            return
+        self.app.call_from_thread(self._fetched, path)
+
+    def _fetched(self, path: Path) -> None:
+        self.query_one("#path", Input).value = str(path)
+        self.notify(f"Article téléchargé : {path.name}")
+        self.load(path)
 
     @on(Button.Pressed, "#run")
     def _run(self) -> None:

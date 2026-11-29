@@ -11,6 +11,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
+from pathlib import Path
 
 import httpx
 
@@ -355,3 +356,58 @@ def mark_cited(items: list[Article], references: list[str], ref_dois: list[str])
 
 def dump(items: list[Article]) -> str:
     return json.dumps([i.to_dict() for i in items], ensure_ascii=False, indent=2)
+
+
+# --- import d'un article par DOI ou identifiant arXiv (PDF en accès ouvert) -----------------------
+
+ARXIV_ID = re.compile(r"^(?:arxiv:\s*|https?://arxiv\.org/(?:abs|pdf)/)?(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+(?:\.[a-z]{2})?/\d{7}(?:v\d+)?)"
+                      r"(?:\.pdf)?$", re.I)
+
+
+def parse_identifier(text: str) -> tuple[str, str] | None:
+    """(« arxiv », id) ou (« doi », doi) si le texte saisi est un identifiant plutôt qu'un chemin, sinon None."""
+    from .documents import DOI, clean_doi
+
+    s = text.strip()
+    m = ARXIV_ID.match(s)
+    if m:
+        return "arxiv", m.group(1)
+    s = re.sub(r"^(?:doi:\s*|https?://(?:dx\.)?doi\.org/)", "", s, flags=re.I)
+    m = DOI.fullmatch(s)
+    if not m:
+        return None
+    doi = clean_doi(m.group(0))
+    arx = re.fullmatch(r"10\.48550/arxiv\.(.+)", doi)  # DOI attribué par arXiv
+    return ("arxiv", arx.group(1)) if arx else ("doi", doi)
+
+
+def fetch_open_access(text: str, cfg: dict, dest: Path) -> Path:
+    """Télécharge le PDF en accès ouvert d'un DOI (OpenAlex) ou d'un article arXiv dans `dest` ; renvoie son chemin."""
+    ident = parse_identifier(text)
+    if ident is None:
+        raise ValueError(f"« {text} » n'est ni un DOI ni un identifiant arXiv")
+    kind, value = ident
+    with _client() as c:
+        if kind == "arxiv":
+            url, page = f"https://arxiv.org/pdf/{value}", f"https://arxiv.org/abs/{value}"
+        else:
+            params = {"mailto": cfg["contact_email"]} if cfg.get("contact_email") else {}
+            r = _get(c, f"https://api.openalex.org/works/doi:{value}", params)
+            if r.status_code == 404:
+                raise ValueError(f"DOI {value} inconnu d'OpenAlex")
+            r.raise_for_status()
+            w = r.json()
+            oa = w.get("open_access") or {}
+            page = oa.get("oa_url") or f"https://doi.org/{value}"
+            locs = [w.get("best_oa_location") or {}] + (w.get("locations") or [])
+            url = next((loc["pdf_url"] for loc in locs if loc.get("pdf_url")), "")
+            if not url:
+                raise ValueError(f"pas de PDF en accès ouvert pour {value}"
+                                 f"{'' if oa.get('is_oa') else ' (article payant)'} : le télécharger depuis {page}")
+        r = c.get(url)
+        if r.status_code >= 400 or not r.content.startswith(b"%PDF"):  # page d'accueil ou mur de connexion
+            raise ValueError(f"le PDF de {value} n'a pas pu être téléchargé automatiquement : l'ouvrir depuis {page}")
+    dest.mkdir(parents=True, exist_ok=True)
+    out = dest / (re.sub(r"[^\w.-]+", "_", f"{'arXiv' if kind == 'arxiv' else 'doi'}_{value}").strip("_") + ".pdf")
+    out.write_bytes(r.content)
+    return out

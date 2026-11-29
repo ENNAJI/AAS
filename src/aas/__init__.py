@@ -24,7 +24,16 @@ def _cmd_analyse(args, cfg) -> int:
         if unknown:
             print(f"{kind} inconnues : {', '.join(unknown)} (choix : {', '.join(allowed)})", file=sys.stderr)
             return 2
-    doc = load_document(args.fichier)
+    fichier = Path(args.fichier).expanduser()
+    if not fichier.exists():
+        from .exercises import downloads_dir
+        from .search import fetch_open_access, parse_identifier
+
+        if parse_identifier(args.fichier):  # DOI ou arXiv : PDF en accès ouvert (sources gratuites, sans IA)
+            print(f"Téléchargement de {args.fichier}…", flush=True)
+            fichier = fetch_open_access(args.fichier, cfg, downloads_dir(cfg))
+            print(f"  {fichier}", flush=True)
+    doc = load_document(fichier)
     provider = make_provider(args.provider or cfg["provider"], cfg, args.model)
     print(f"Connexion à {provider.label}…", flush=True)
     print(f"  réponse : {provider.check()[:80]}", flush=True)
@@ -80,7 +89,7 @@ def main() -> None:
     t = sub.add_parser("tui", help="interface texte (par défaut)")
     t.add_argument("dossier", nargs="?", default=".", help="dossier de départ du sélecteur de fichiers")
     a = sub.add_parser("analyse", help="analyse sans interface")
-    a.add_argument("fichier")
+    a.add_argument("fichier", help="chemin de l'article, DOI ou identifiant arXiv (PDF en accès ouvert)")
     a.add_argument("-s", "--sources", default="ia,openalex",
                    help="ia,openalex,semantic_scholar,arxiv,crossref (défaut : ia,openalex)")
     a.add_argument("-n", "--max", type=int, default=15, help="nombre maximal d'articles comparés")
@@ -94,11 +103,13 @@ def main() -> None:
     cfg = load_config()
 
     if args.cmd == "analyse":
+        from httpx import HTTPError
+
         from .providers import ProviderError
 
         try:
             sys.exit(_cmd_analyse(args, cfg))
-        except (OSError, ValueError, ProviderError) as e:
+        except (OSError, ValueError, ProviderError, HTTPError) as e:
             print(f"✖ {e}", file=sys.stderr)
             sys.exit(1)
     if args.cmd == "test":

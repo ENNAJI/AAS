@@ -385,3 +385,33 @@ def test_verification_retractation_et_panne(monkeypatch):
     rows = CrossrefSource({}).verify([f"[{i}] Ref {i}, 2020." for i in range(1, 11)])
     assert len(rows) == 10 and len(calls) == 3 * CrossrefSource.MAX_ERREURS
     assert rows[-1]["statut"] == "non vérifiée (Crossref indisponible)"
+
+
+def test_import_par_identifiant(monkeypatch, tmp_path):
+    import httpx
+    import pytest
+
+    from aas.search import fetch_open_access, parse_identifier
+    assert parse_identifier("arXiv:2401.12345v2") == ("arxiv", "2401.12345v2")
+    assert parse_identifier("https://doi.org/10.48550/arXiv.1505.04597") == ("arxiv", "1505.04597")
+    assert parse_identifier("doi:10.1016/S0140-6736(97)11096-0") == ("doi", "10.1016/s0140-6736(97)11096-0")
+    assert parse_identifier("~/articles/a.pdf") is None and parse_identifier("article 2020") is None
+
+    pdf = (Path(__file__).parent / "donnees" / "article_deux_colonnes.pdf").read_bytes()
+
+    def handler(req):
+        if req.url.host == "api.openalex.org":
+            if "10.1111/payant" in req.url.path:
+                return httpx.Response(200, json={"open_access": {"is_oa": False}, "best_oa_location": None})
+            return httpx.Response(200, json={"open_access": {"is_oa": True, "oa_url": "https://ex.org/a"},
+                                             "best_oa_location": {"pdf_url": "https://ex.org/a.pdf"}})
+        if req.url.path == "/a.pdf" or req.url.host == "arxiv.org":
+            return httpx.Response(200, content=pdf)
+        return httpx.Response(404)
+
+    _mock_http(monkeypatch, handler)
+    out = fetch_open_access("10.1234/libre", {}, tmp_path)
+    assert out.name == "doi_10.1234_libre.pdf" and load_document(out).stats()["nb_references"] == 2
+    assert fetch_open_access("2401.12345", {}, tmp_path).name == "arXiv_2401.12345.pdf"
+    with pytest.raises(ValueError, match="article payant"):
+        fetch_open_access("10.1111/payant", {}, tmp_path)
