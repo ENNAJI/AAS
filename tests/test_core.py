@@ -314,3 +314,74 @@ def test_numeros_de_ligne_manuscrit(tmp_path):
     f.write_text(fin, encoding="utf-8")
     s = load_document(f).stats()
     assert s["elements_principaux"]["introduction"] and s["nb_references"] == 2
+
+
+# --- sources bibliographiques : réponses HTTP simulées (aucun accès réseau) ----------------------
+
+def _mock_http(monkeypatch, handler):
+    """Remplace le client HTTP des sources par un transport simulé ; supprime les pauses entre essais."""
+    import httpx
+
+    from aas import search
+    monkeypatch.setattr(search, "_client", lambda: httpx.Client(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(search.time, "sleep", lambda s: None)
+
+
+def test_get_reessaie_puis_echoue(monkeypatch):
+    import httpx
+    import pytest
+
+    from aas.search import CrossrefSource, OpenAlexSource
+    calls = []
+
+    def handler(req):
+        calls.append(req.url.host)
+        if len(calls) == 1:
+            raise httpx.ConnectTimeout("délai", request=req)  # coupure passagère : nouvel essai
+        if len(calls) == 2:
+            return httpx.Response(503)
+        return httpx.Response(200, json={"results": [{"title": "Crack detection", "doi": "https://doi.org/10.1/X"}]})
+
+    _mock_http(monkeypatch, handler)
+    res = OpenAlexSource({}).search(["crack"], 5)
+    assert len(calls) == 3 and res[0].doi == "10.1/x"
+
+    _mock_http(monkeypatch, lambda req: httpx.Response(429))
+    with pytest.raises(httpx.HTTPStatusError, match="limite de débit"):
+        CrossrefSource({}).search(["crack"], 5)
+
+
+def test_verification_retractation_et_panne(monkeypatch):
+    import httpx
+
+    from aas.search import CrossrefSource
+    retracted = {"title": ["RETRACTED: Ileal-lymphoid-nodular hyperplasia in children"], "DOI": "10.1016/abc",
+                 "updated-by": [{"type": "correction", "DOI": "10.1/corr"},
+                                {"type": "retraction", "DOI": "10.1016/notice", "updated": {"date-parts": [[2010, 2, 6]]}}]}
+
+    def handler(req):
+        if req.url.path.endswith("/10.1016/abc"):
+            return httpx.Response(200, json={"message": retracted})
+        if req.url.path.endswith("/10.9999/absent"):
+            return httpx.Response(404)
+        return httpx.Response(200, json={"message": {"items": []}})
+
+    _mock_http(monkeypatch, handler)
+    refs = ["[1] A. Wakefield, Ileal-lymphoid-nodular hyperplasia in children, Lancet, 1998. doi:10.1016/abc",
+            "[2] B. Author, Absent work, 2020. doi:10.9999/absent", "[3] C. Author, Unknown book, 1990."]
+    rows = CrossrefSource({}).verify(refs)
+    assert rows[0]["statut"] == "vérifiée" and rows[0]["alerte"] == "rétractée (2010, notice 10.1016/notice)"
+    assert rows[1]["statut"] == "DOI introuvable" and not rows[1]["alerte"]
+    assert rows[2]["statut"] == "non trouvée"
+
+    # Crossref en panne : on s'arrête après MAX_ERREURS échecs au lieu d'insister sur chaque référence
+    calls = []
+
+    def down(req):
+        calls.append(1)
+        raise httpx.ConnectError("refusé", request=req)
+
+    _mock_http(monkeypatch, down)
+    rows = CrossrefSource({}).verify([f"[{i}] Ref {i}, 2020." for i in range(1, 11)])
+    assert len(rows) == 10 and len(calls) == 3 * CrossrefSource.MAX_ERREURS
+    assert rows[-1]["statut"] == "non vérifiée (Crossref indisponible)"

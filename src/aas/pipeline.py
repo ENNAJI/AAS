@@ -298,17 +298,22 @@ class Analysis:
         stats = {k: v for k, v in self.doc.stats().items()
                  if k in ("nb_references", "references_avec_doi", "annees_references", "appels_citations")}
         rows = "\n".join(f"[{r['n']}] {r['statut']} — sim. {r['similarite']} — trouvé : {r['titre_trouve'][:120]}"
-                         f" {r['doi_trouve']}" for r in check) or "(non réalisé)"
+                         f" {r['doi_trouve']}" + (f" — ALERTE : {r['alerte']}" if r.get("alerte") else "")
+                         for r in check) or "(non réalisé)"
         rep = self.ask(prompts.REFERENCES.format(
             stats=json.dumps(stats, ensure_ascii=False, indent=1), verification=rows[:15_000],
             non_cites=self.not_cited(), references=self.doc.references_text[:20_000] or "(bibliographie non détectée)"))
         self.data["references"] = extract_json(rep) or {}
         table = []
         if check:
-            table = ["## Contrôle automatique (Crossref)", "", "| N° | Statut | Similarité | Titre trouvé | DOI |",
-                     "|---|---|---|---|---|"]
-            table += [f"| {r['n']} | {r['statut']} | {r['similarite']} | {r['titre_trouve'][:90]} | {r['doi_trouve']} |"
-                      for r in check]
+            table = ["## Contrôle automatique (Crossref)", ""]
+            alerts = [r for r in check if r.get("alerte")]
+            if alerts:
+                table += ["**⚠ Références rétractées ou retirées (Crossref / Retraction Watch) :**", ""]
+                table += [f"- [{r['n']}] {r['titre_trouve'][:120]} — {r['alerte']}" for r in alerts] + [""]
+            table += ["| N° | Statut | Similarité | Titre trouvé | DOI | Alerte |", "|---|---|---|---|---|---|"]
+            table += [f"| {r['n']} | {r['statut']} | {r['similarite']} | {r['titre_trouve'][:90]} | {r['doi_trouve']} "
+                      f"| {r.get('alerte', '')} |" for r in check]
             table += ["", "*Une référence non trouvée n'est pas forcément fausse (livre, rapport, actes non indexés).*",
                       "", ""]
         return "\n".join(table) + strip_json(rep)

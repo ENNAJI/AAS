@@ -63,9 +63,15 @@ def _client() -> httpx.Client:
 
 
 def _get(c: httpx.Client, url: str, params: dict) -> httpx.Response:
-    """GET avec deux nouveaux essais sur limite de débit (429) ou erreur serveur passagère (5xx)."""
+    """GET avec deux nouveaux essais sur limite de débit (429), erreur serveur (5xx) ou coupure réseau passagère."""
     for attempt in range(3):
-        r = c.get(url, params=params)
+        try:
+            r = c.get(url, params=params)
+        except httpx.TransportError:  # délai dépassé, connexion refusée ou coupée
+            if attempt == 2:
+                raise
+            time.sleep(3 * (attempt + 1))
+            continue
         if r.status_code != 429 and r.status_code < 500:
             return r
         time.sleep(3 * (attempt + 1))
@@ -181,10 +187,27 @@ class ArxivSource:
         return out
 
 
+# Notices Crossref (données Retraction Watch) qui invalident une publication citée ; les corrections simples n'alertent pas
+ALERTES = {"retraction": "rétractée", "partial_retraction": "rétractée en partie", "withdrawal": "retirée",
+           "removal": "supprimée", "expression_of_concern": "expression of concern"}
+
+
+def retraction_alert(item: dict) -> str:
+    """« rétractée (2010, notice 10.1016/…) » si Crossref signale une rétractation de la publication, sinon ""."""
+    notes = []
+    for u in item.get("updated-by") or []:
+        label = ALERTES.get(u.get("type", ""))
+        if label:
+            year = ((u.get("updated") or {}).get("date-parts") or [[None]])[0][0]
+            notes.append(f"{label} ({year or 'date ?'}, notice {u.get('DOI', '?')})")
+    return " ; ".join(dict.fromkeys(notes))
+
+
 class CrossrefSource:
     """Crossref REST API (gratuit, sans clé) : métadonnées de toutes les publications à DOI."""
     name = "crossref"
     BASE = "https://api.crossref.org/works"
+    MAX_ERREURS = 3  # erreurs réseau consécutives avant d'abandonner la vérification (Crossref indisponible)
 
     def __init__(self, cfg: dict):
         self.cfg = cfg
@@ -210,41 +233,52 @@ class CrossrefSource:
         return out
 
     def verify(self, references: list[str], max_refs: int = 80) -> list[dict]:
-        """Contrôle chaque référence : DOI résolu (titre comparé) ou recherche bibliographique (meilleur score)."""
+        """Contrôle chaque référence : DOI résolu (titre comparé) ou recherche bibliographique (meilleur score).
+        Signale aussi les publications rétractées ou retirées (champ `alerte`)."""
         from .documents import DOI, clean_doi
 
-        out = []
+        out, errors = [], 0
         with _client() as c:
             for i, ref in enumerate(references[:max_refs], 1):
                 m = DOI.search(ref)
                 row = {"n": i, "reference": ref[:300], "doi": clean_doi(m.group(0)) if m else "", "statut": "",
-                       "titre_trouve": "", "doi_trouve": "", "annee_trouvee": "", "similarite": 0.0}
+                       "titre_trouve": "", "doi_trouve": "", "annee_trouvee": "", "similarite": 0.0, "alerte": ""}
+                if errors >= self.MAX_ERREURS:
+                    row["statut"] = "non vérifiée (Crossref indisponible)"
+                    out.append(row)
+                    continue
                 try:
                     if row["doi"]:
                         r = _get(c, f"{self.BASE}/{row['doi']}", self.params)
                         if r.status_code == 404:
-                            row["statut"] = "DOI introuvable"
+                            row["statut"], errors = "DOI introuvable", 0
                             out.append(row)
                             continue
                         r.raise_for_status()
-                        a = self.to_article(r.json()["message"])
+                        item = r.json()["message"]
                     else:
                         r = _get(c, self.BASE, {**self.params, "query.bibliographic": ref[:400], "rows": 1})
                         r.raise_for_status()
                         items = r.json().get("message", {}).get("items", [])
                         if not items:
-                            row["statut"] = "non trouvée"
+                            row["statut"], errors = "non trouvée", 0
                             out.append(row)
                             continue
-                        a = self.to_article(items[0])
-                    # le titre trouvé doit apparaître dans la référence citée
-                    sim = max(similarity(a.titre, ref), _contains(a.titre, ref))
+                        item = items[0]
+                    errors = 0
+                    a = self.to_article(item)
+                    # le titre trouvé doit apparaître dans la référence citée (sans le préfixe « RETRACTED: »)
+                    titre = re.sub(r"^(retracted|withdrawn)\s*(article)?\s*:\s*", "", a.titre, flags=re.I)
+                    sim = max(similarity(titre, ref), _contains(titre, ref))
                     row.update(titre_trouve=a.titre, doi_trouve=a.doi, annee_trouvee=a.annee, similarite=round(sim, 2))
                     if row["doi"]:
                         row["statut"] = "vérifiée" if sim >= 0.6 else "DOI ne correspond pas au titre cité"
                     else:
                         row["statut"] = "trouvée (sans DOI dans la référence)" if sim >= 0.75 else "non trouvée"
+                    if row["statut"] != "non trouvée" and sim >= 0.6:  # alerte seulement si c'est bien la référence citée
+                        row["alerte"] = retraction_alert(item)
                 except httpx.HTTPError as e:
+                    errors += 1
                     row["statut"] = f"erreur de vérification ({type(e).__name__})"
                 out.append(row)
         return out

@@ -172,7 +172,8 @@ Rédige le document « Vérification des références » :
 1. **Bilan** : nombre de références, part vérifiée, part avec DOI, répartition par année (récence), types de sources
    (revues, conférences, préprints, sites web, littérature grise).
 2. **Références problématiques** : tableau N° | Référence | Problème (DOI introuvable, DOI ne correspondant pas au titre,
-   introuvable dans Crossref, incomplète, rétractée si connu, possiblement inventée) | Action. Une référence introuvable
+   introuvable dans Crossref, incomplète, rétractée ou retirée (ALERTE du contrôle Crossref : à signaler en premier,
+   citer un article rétracté sans le dire est un manquement grave), possiblement inventée) | Action. Une référence introuvable
    n'est pas forcément fausse (livres, rapports, actes non indexés) : le préciser.
 3. **Appels dans le texte** : appels vers des numéros absents de la liste, références jamais citées.
 4. **Autocitations** apparentes (noms des auteurs de l'article dans la bibliographie) et leur proportion.
