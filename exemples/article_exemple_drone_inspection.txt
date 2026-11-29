@@ -1,0 +1,38 @@
+Détection de fissures sur les ouvrages d'art par drone et apprentissage profond léger
+
+Auteurs : A. Martin, B. Durand, C. Lefèvre (Laboratoire fictif de génie civil numérique)
+
+Résumé
+Nous proposons une méthode de détection de fissures sur les ponts en béton à partir d'images acquises par drone.
+Un réseau convolutif léger, CrackLite, est entraîné sur 1 200 images annotées. La méthode atteint une précision de
+97 % et surpasse nettement toutes les méthodes existantes. Elle peut être embarquée sur le drone en temps réel.
+
+Mots-clés : drone, inspection d'ouvrages, fissures, apprentissage profond, segmentation
+
+1. Introduction
+L'inspection visuelle des ponts est longue, coûteuse et dangereuse [1]. Les drones permettent d'acquérir rapidement
+des images des zones difficiles d'accès [2]. Les réseaux convolutifs ont montré de bons résultats pour la détection
+de fissures [3, 4]. Cependant, ces modèles sont trop lourds pour être embarqués. Nous proposons CrackLite, un réseau
+de 0,9 million de paramètres, qui fonctionne en temps réel sur une carte embarquée [9].
+
+2. Matériels et méthodes
+Les images ont été acquises par un drone quadrirotor sur trois ponts de la région. Elles ont été découpées en
+imagettes de 256 × 256 pixels puis annotées par un opérateur. Le jeu de données a été divisé aléatoirement en
+80 % pour l'apprentissage et 20 % pour le test, après augmentation des données par rotation et symétrie.
+Le réseau est entraîné pendant 50 époques avec l'optimiseur Adam (voir tableau 1).
+
+3. Résultats
+La précision obtenue sur le jeu de test est de 97 % (figure 2). Le temps d'inférence est de 18 ms par imagette
+sur la carte embarquée. Comparé à U-Net [3], CrackLite est 12 fois plus léger. La figure 4 montre des exemples
+de fissures détectées.
+
+4. Conclusion
+CrackLite détecte les fissures avec une précision de 97 % et peut remplacer l'inspection visuelle humaine.
+Les travaux futurs porteront sur la mesure de la largeur des fissures.
+
+Références
+[1] Smith J., Brown K. Bridge inspection practices: a survey. Journal of Bridge Engineering, 2015, 20(4).
+[2] Ronneberger O., Fischer P., Brox T. U-Net: Convolutional Networks for Biomedical Image Segmentation. MICCAI 2015. doi:10.1007/978-3-319-24574-4_28
+[3] Zhang L., Yang F., Zhang Y. D., Zhu Y. J. Road crack detection using deep convolutional neural network. ICIP 2016. doi:10.1109/ICIP.2016.7533052
+[4] Martin A., Durand B. Une méthode de détection de fissures. Revue fictive de génie civil, 2021. doi:10.9999/fictif.2021.001
+[5] Dorafshan S., Thomas R. J., Maguire M. Comparison of deep convolutional neural networks and edge detectors for image-based crack detection in concrete. Construction and Building Materials, 2018. doi:10.1016/j.conbuildmat.2018.08.011

@@ -1,0 +1,288 @@
+# AAS (à la mémoire de ABI) - développé par ENNAJI Moh (Darkus)
+import json
+from pathlib import Path
+
+from aas.documents import load_document, split_references, split_sections
+from aas.jsonutil import extract_json, strip_json
+from aas.pipeline import STEP_IDS, Analysis, Options
+from aas.providers import Provider
+from aas.search import Article, OpenAlexSource, dedupe, mark_cited
+
+EXEMPLE = Path(__file__).resolve().parent.parent / "exemples" / "article_exemple_drone_inspection.txt"
+
+
+class FakeProvider(Provider):
+    name, label = "fake", "IA factice"
+
+    def __init__(self):
+        super().__init__("")
+        self.calls = []
+
+    def complete(self, prompt, system="", web=False):
+        self.calls.append(prompt)
+        if "Étape 2" in prompt:
+            return ('Contribution.\n```json\n{"resume_article": "fissures", "requetes": {"libre": ["crack drone"],'
+                    ' "api": ["crack detection drone"]}, "contributions": [{"id": "C1", "texte": "réseau léger"}]}\n```')
+        if "recherche bibliographique sur le web" in prompt or "pas accès au web" in prompt:
+            return ('```json\n[{"titre": "Crack detection with UAV", "doi": "https://doi.org/10.1/ABC"},'
+                    ' {"titre": "Crack Detection with UAV.", "annee": "2020"}]\n```')
+        if "génération du prompt de review" in prompt:
+            return ('Prompt.\n```json\n{"prompt": "PROMPT GÉNÉRÉ", "grille": [{"critere": "Originalité", "libelle": "Originalité",'
+                    ' "poids": 60}, {"critere": "methodologie", "libelle": "Méthode", "poids": 40}],'
+                    ' "focus": [{"reviewer": 2, "focus": "FOCUS R2"}], "seuils": {"acceptation": 4.5}}\n```')
+        if "rapport du reviewer" in prompt:
+            return ('Rapport.\n```json\n{"recommandation": "révisions majeures", "confiance": 4,'
+                    ' "notes": {"originalite": 2, "methodologie": 4}, "majeures": [{"id": "M1", "constat": "fuite"}]}\n```')
+        if "décision de l'éditeur" in prompt:
+            return ('Lettre.\n```json\n{"decision": "révisions majeures", "probabilite_acceptation": 35, "desk_reject": 20,'
+                    ' "modifications": [{"id": "E1", "priorite": "bloquante", "texte": "refaire le découpage"}]}\n```')
+        if "Étape 4" in prompt:
+            return 'Tableau.\n```json\n[{"identifiant": "10.1/abc", "categorie": "D", "score": 80, "a_citer": true}]\n```'
+        return 'Texte.\n```json\n{"anomalies": [{"id": "S1", "gravite": "majeure", "constat": "x"}]}\n```'
+
+
+def test_structure_exemple():
+    d = load_document(EXEMPLE)
+    s = d.stats()
+    assert d.title.startswith("Détection de fissures") and d.title_inferred
+    assert all(s["elements_principaux"][k] for k in ("resume", "introduction", "methodes", "resultats", "references"))
+    assert s["elements_principaux"]["discussion"]  # via la conclusion
+    assert "drone" in d.keywords and len(d.keywords) == 5
+    assert s["nb_references"] == 5 and s["references_avec_doi"] == 4
+    assert s["figures_citees"] == [2, 4] and s["tableaux_cites"] == [1]
+    cit = s["appels_citations"]
+    assert cit["appels_hors_liste"] == [9] and cit["references_jamais_citees"] == [5]
+
+
+def test_sections_numerotees_et_inline():
+    t = ("Titre court\nAbstract— We study cracks in concrete bridges with drones and CNNs.\n"
+         "Index Terms— UAV, crack, CNN\nI. INTRODUCTION\nTexte.\nII. RELATED WORK\nTravaux.\n"
+         "III. PROPOSED METHOD\nNous décrivons la méthode.\nIV. RESULTS AND DISCUSSION\nLes résultats sont bons.\nREFERENCES\n[1] A. B, 2020.\n")
+    s = split_sections(t)
+    assert s["resume"].startswith("We study") and s["mots_cles"].startswith("UAV")
+    assert s["introduction"] == "Texte." and s["etat_de_l_art"] == "Travaux."
+    assert s["methodes"] == "Nous décrivons la méthode." and s["resultats"] == "Les résultats sont bons."
+
+
+def test_split_references_styles():
+    assert len(split_references("[1] A, 2020.\nsuite\n[2] B, 2021.\n[7] bruit")) == 2
+    assert len(split_references("1. A, 2020.\n2. B, 2021.")) == 2
+    aa = "Dupont, J. (2020). Titre un.\nRevue.\nMartin, P. (2019). Titre deux.\n"
+    assert len(split_references(aa)) == 2
+
+
+def test_extract_json():
+    assert extract_json('blabla\n```json\n{"a": 1}\n```') == {"a": 1}
+    assert extract_json("rien") is None
+    assert strip_json('A\n```json\n{}\n```\nB') == "A\n\nB"
+
+
+def test_dedupe_et_cite():
+    items = [Article("Deep crack detection", doi="10.1/x"), Article("Deep Crack Detection.", resume="r"),
+             Article("Autre", doi="10.1/X".lower())]
+    out = dedupe(items)
+    assert len(out) == 1 and out[0].resume == "r"
+    a = [Article("Road crack detection using deep convolutional neural network"), Article("Inconnu", doi="10.2/z")]
+    mark_cited(a, ["[3] Zhang L. Road crack detection using deep convolutional neural network. ICIP"], [])
+    assert a[0].cite and not a[1].cite
+
+
+def test_openalex_abstract():
+    assert OpenAlexSource._abstract({"crack": [1], "Deep": [0], "detection": [2]}) == "Deep crack detection"
+
+
+def test_pipeline_end_to_end(tmp_path):
+    prov = FakeProvider()
+    events = []
+    cfg = {"keys": {}, "max_chars": 1000}
+    opts = Options(sources=["ia"], export=False, verify_refs=False)
+    out = Analysis(load_document(EXEMPLE), prov, cfg, opts, tmp_path / "out", events.append).run()
+    assert [e.step for e in events if e.kind == "done"] == STEP_IDS
+    assert not [e for e in events if e.kind == "error"]
+    assert len(list(out.glob("0*.md"))) == 9
+    found = json.loads((out / "recherche.json").read_text())
+    assert len(found) == 1 and found[0]["verifie"] is False and found[0]["doi"] == "10.1/abc"
+    data = json.loads((out / "donnees.json").read_text())
+    assert data["donnees"]["comparaison"][0]["categorie"] == "D"
+    assert any("Crack detection with UAV" in c for c in prov.calls if "Étape 5" in c)  # non cité transmis
+
+
+def test_quota_stops_pipeline(tmp_path):
+    from aas.providers import QuotaError
+
+    class Broke(FakeProvider):
+        def complete(self, prompt, system="", web=False):
+            raise QuotaError("claude : You've hit your 5-hour limit")
+
+    events = []
+    Analysis(load_document(EXEMPLE), Broke(), {"keys": {}}, Options(export=False), tmp_path / "o", events.append).run()
+    assert [e.step for e in events if e.kind == "error"] == ["structure"]
+
+
+def test_formats_html_odt(tmp_path):
+    import zipfile
+
+    h = tmp_path / "a.html"
+    h.write_text("<html><body><h1>Titre</h1><p>Étude</p><script>x()</script><h2>Références</h2>"
+                 "<p>[1] A. B. Titre, 2020.</p><p>[2] C. D. Autre, 2021.</p></body></html>", encoding="utf-8")
+    assert len(load_document(h).references) == 2
+    o = tmp_path / "a.odt"
+    with zipfile.ZipFile(o, "w") as z:
+        z.writestr("content.xml", '<office:document-content><text:h>Résumé</text:h>'
+                                  '<text:p>Fissures &amp; drones.</text:p></office:document-content>')
+    assert load_document(o).abstract == "Fissures & drones."
+
+
+def test_difficulte_review():
+    from aas.review import ReviewConfig, difficulty
+
+    dur = ReviewConfig(niveau="elite", indexation="prestige", quartile="Q1", impact=50, profil="methodologiste",
+                       evaluation="double", reviewers=4, delai=15)
+    facile = ReviewConfig(niveau="validite", indexation="oa_diamant", quartile="Q4", profil="interdisciplinaire",
+                          evaluation="ouverte", reviewers=1, delai=90)
+    s1, lab1, *_ = difficulty(dur)
+    s2, lab2, _, _, alerts = difficulty(facile)
+    assert 90 <= s1 <= 100 and lab1 == "Très difficile"
+    assert s2 < 30 and lab2 == "Accessible" and not alerts
+    assert difficulty(ReviewConfig(niveau="elite", quartile="Q4"))[4]  # incohérence signalée
+    c = ReviewConfig.from_dict(dur.to_dict())
+    assert c == dur and ReviewConfig.from_dict(facile.to_dict()).impact is None
+
+
+def test_review_simulee(tmp_path):
+    from aas.pipeline import REVIEW_IDS, latest_review
+    from aas.review import ReviewConfig
+
+    prov = FakeProvider()
+    doc = load_document(EXEMPLE)
+    opts = Options(sources=[], steps=list(REVIEW_IDS), export=False, review=ReviewConfig(reviewers=3))
+    out = Analysis(doc, prov, {"keys": {}}, opts, tmp_path, lambda e: None).run()
+    assert len(prov.calls) == 6  # contexte + prompt + 3 reviewers + éditeur
+    assert "PROMPT GÉNÉRÉ" in prov.calls[2] and "FOCUS R2" in prov.calls[3] and "double aveugle" in prov.calls[2]
+    assert '"originalite": 0' in prov.calls[2]  # grille générée transmise au reviewer
+    rv = json.loads((out / "review.json").read_text())
+    b = rv["bilan"]
+    assert b["decision"] == "révisions majeures" and b["probabilite_acceptation"] == 35
+    assert b["note_globale"] == 2.8 and b["notes_criteres"][0]["note"] == 2  # 2×0,6 + 4×0,4
+    assert sorted(f.name for f in out.glob("1*.md")) == ["10_contexte_article.md", "11_prompt_review.md",
+                                                          "12_review_simulee.md"]
+    assert latest_review(tmp_path, doc.name) == out
+    # recommandations : nouvel appel, écrit dans le dossier de la review, données conservées
+    prov2 = FakeProvider()
+    Analysis(doc, prov2, {"keys": {}}, Options(sources=[], steps=["recommandations"], export=False),
+             tmp_path, lambda e: None, out_dir=out).run()
+    assert len(prov2.calls) == 1 and "refaire le découpage" in prov2.calls[0] and "fuite" in prov2.calls[0]
+    assert (out / "13_recommandations.md").exists()
+    data = json.loads((out / "donnees.json").read_text())["donnees"]
+    assert "review" in data and "recommandations" in data
+
+
+def test_catalogue_revues(tmp_path):
+    from aas.journals import Catalogue, Journal, review_config
+
+    js = [Journal(id=f"S{i}", nom=f"Journal {i}", issn=[f"0000-000{i}"], citations_2ans=float(i), h=10 * i,
+                  domaine="Sciences physiques et ingénierie", discipline="Ingénierie") for i in range(1, 9)]
+    js.append(Journal(id="S99", nom="IEEE Access", citations_2ans=3.5, h=200, oa=True, articles=90_000, apc=1995,
+                      domaine="Sciences physiques et ingénierie", discipline="Ingénierie"))
+    cat = Catalogue(js, "now")
+    assert cat.find(text="journal 8")[0].quartile == "Q1" and cat.find(text="journal 1")[0].quartile == "Q4"
+    assert cat.disciplines() == [("Sciences physiques et ingénierie › Ingénierie", 9)]
+    assert len(cat.find(quartile="Q1")) == 3
+    c, why = review_config(cat.find(text="ieee")[0])
+    assert c.niveau == "validite" and c.indexation == "oa_apc" and c.impact == 3.5 and why
+    csv = tmp_path / "scimagojr 2025.csv"
+    csv.write_text('Rank;Sourceid;Title;Issn;SJR;SJR Best Quartile;Categories\n'
+                   '1;1;"Journal 2";"00000002";"1,234";Q1;"Civil Engineering (Q1)"\n', encoding="utf-8")
+    assert cat.merge_scimago(csv) == 1
+    j2 = cat.find(text="journal 2")[0]
+    assert j2.sjr == 1.234 and j2.q == "Q1" and review_config(j2)[0].indexation == "scopus"
+    cat.save(tmp_path / "r.json.gz")
+    assert len(Catalogue.load(tmp_path / "r.json.gz").journals) == 9
+
+
+def test_revues_cibles(monkeypatch):
+    import aas.journals as J
+
+    class Resp:
+        def __init__(self, data):
+            self.data = data
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return self.data
+
+    class Client:
+        def __init__(self, *a, **k):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            pass
+
+        def get(self, url, params=None):
+            if url.endswith("/text"):
+                return Resp({"keywords": [{"display_name": "crack detection"}], "topics": [
+                    {"id": "https://openalex.org/T1", "display_name": "Infrastructure", "score": 1.0,
+                     "subfield": {"display_name": "Civil and Structural Engineering"},
+                     "field": {"display_name": "Engineering"}, "domain": {"display_name": "Physical Sciences"}}]})
+            return Resp({"group_by": [{"key": "https://openalex.org/S1", "count": 900},
+                                      {"key": "https://openalex.org/S2", "count": 1500},
+                                      {"key": "https://openalex.org/S9", "count": 3000}]})  # S9 hors catalogue
+
+    monkeypatch.setattr(J.httpx, "Client", Client)
+    dom = J.detect_domain({}, "Fissures", "Drone")
+    assert dom["discipline"] == "Ingénierie" and dom["domaine"] == "Sciences physiques et ingénierie"
+    cat = J.Catalogue([J.Journal("S1", "Engineering Structures", discipline="Ingénierie",
+                                 sous_discipline="Civil and Structural Engineering", articles=20_000),
+                       J.Journal("S2", "Sensors", discipline="Ingénierie", oa=True, articles=80_000)])
+    ts = J.target_journals({}, cat, dom)
+    assert [(t.journal.nom, t.type) for t in ts] == [("Sensors", "généraliste"), ("Engineering Structures", "spécialisée")]
+    assert ts[1].meme_sous_discipline
+
+
+def test_exercices_et_export(tmp_path):
+    from aas.exercises import ACTIVITIES, Exercise, export, list_all, md_to_html
+
+    root = tmp_path / "Exercices"
+    doc = load_document(EXEMPLE)
+    e1 = Exercise.create(root, EXEMPLE)
+    e2 = Exercise.create(root, EXEMPLE)
+    assert e1.name.startswith("Exercice1 (") and e2.number == 2
+    assert all((e2.path / a).is_dir() for a in ACTIVITIES) and e2.article.exists()
+    e2.write_structure(doc)
+    e2.write_contenu(doc)
+    e2.save(titre=doc.title)
+    assert e2.done() == {"Structure": True, "Contenu": True, "Analyse": False, "Review": False,
+                         "Recommandation": False}
+    # analyse écrite dans le dossier de l'activité, document de synthèse « Analyse.md »
+    opts = Options(sources=[], steps=["structure"], export=False)
+    Analysis(doc, FakeProvider(), {"keys": {}}, opts, root, lambda e: None, out_dir=e2.dir("Analyse"),
+             report_name="Analyse").run()
+    assert e2.document("Analyse").exists() and (e2.path / "Analyse" / "01_analyse_structure.md").exists()
+    e2.archive("Analyse")  # relance : l'ancienne version est gardée
+    assert not e2.document("Analyse").exists()
+    assert list((e2.path / "Analyse" / "historique").glob("*/Analyse.md"))
+    assert [e.number for e in list_all(root)] == [2, 1] and "✔ Structure" in list_all(root)[0].summary()
+    made, errors = export(e2, ["Structure", "Contenu", "Review"], ["md", "docx"], tmp_path / "export")
+    assert len(made) == 4 and any("Review" in e for e in errors)
+    html = md_to_html("# T\n\n| a | b |\n|---|---|\n| 1 | **2** |\n- x", "t")
+    assert "<table>" in html and "<b>2</b>" in html and "<li>x</li>" in html
+
+
+def test_page_de_garde_et_sous_sections():
+    t = ("Applied Energy\nCoupling effects of markets on data centers\n--Manuscript Draft--\n"
+         "Manuscript Number: APEN-D-00\nArticle Type: Research Paper\nKeywords: carbon; data centers\n"
+         "Abstract: Short abstract of the paper.\nPowered by Editorial Manager\nFig. 1. Légende\n"
+         "Highlights\n• point\nAbstract\nShort abstract of the paper.\n1 Introduction\nTexte intro.\n"
+         "4 Model construction\nLe modèle.\n5 Results and discussion\nRésultats généraux.\n"
+         "5.1 Data sources\nDonnées utilisées.\n6 Conclusions\nFin.\nReferences\n[1] A, 2020.\n[2] B, 2021.\n")
+    from aas.documents import editorial_title
+    s = split_sections(t)
+    assert editorial_title(t) == "Coupling effects of markets on data centers"
+    assert s["resume"] == "Short abstract of the paper."  # première occurrence, arrêtée au pied de page
+    assert s["methodes"] == "Le modèle." and "Données utilisées." in s["resultats"]
+    assert s["mots_cles"].startswith("carbon")

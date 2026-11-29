@@ -1,0 +1,27 @@
+[project]
+name = "aas"
+version = "0.1.0"
+description = "Analyse critique d'article scientifique assistée par IA (TUI)"
+readme = "README.md"
+authors = [
+    { name = "ENNAJI Moh (Darkus)", email = "ennaji.moh@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.29.0",
+    "pypdf>=7.2.0",
+    "python-docx>=1.2.0",
+    "textual>=8.2.8",
+]
+
+[project.scripts]
+aas = "aas:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

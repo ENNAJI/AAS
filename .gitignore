@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.tmpcfg.toml
+*.egg-info/
+dist/
+.pytest_cache/
+.ruff_cache/
+# Manuscrits réels : jamais versionnés ni distribués
+exemples/*.pdf

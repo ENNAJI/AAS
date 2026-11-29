@@ -1,0 +1,378 @@
+<!doctype html>
+<!-- AAS (à la mémoire de ABI) - développé par ENNAJI Moh (Darkus) -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>AAS — Tutoriel d'utilisation</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm;
+    @bottom-right { content: "Page " counter(page) " / " counter(pages); font: 8.5pt "Noto Sans", sans-serif; color: #6b7280; }
+    @bottom-left { content: "AAS — Tutoriel d'utilisation · v0.1.0"; font: 8.5pt "Noto Sans", sans-serif; color: #6b7280; }
+    @top-right { content: "AAS (à la mémoire de ABI) - développé par ENNAJI Moh (Darkus)"; font: italic 8pt "Noto Sans", sans-serif; color: #9ca3af; }
+  }
+  @page :first { @bottom-right { content: none; } @bottom-left { content: none; } @top-right { content: none; } }
+  :root { --ink: #1f2937; --muted: #6b7280; --accent: #1d4ed8; --soft: #eff6ff; --line: #e5e7eb;
+          --warn: #b45309; --warnbg: #fffbeb; --ok: #047857; --okbg: #ecfdf5; --bad: #b91c1c; --badbg: #fef2f2; }
+  html { font: 9.8pt/1.45 "Noto Sans", "DejaVu Sans", sans-serif; color: var(--ink); background: #fff; }
+  body { margin: 0; }
+  h1 { font-size: 19pt; color: var(--accent); margin: 22pt 0 8pt; padding-bottom: 4pt; border-bottom: 2px solid var(--accent);
+       break-after: avoid; }
+  h1#s1 { break-before: page; margin-top: 0; }
+  h2 { font-size: 12.5pt; margin: 12pt 0 5pt; color: #111827; break-after: avoid; }
+  h3 { font-size: 11pt; margin: 12pt 0 4pt; color: #111827; break-after: avoid; }
+  p { margin: 0 0 7pt; }
+  ul, ol { margin: 0 0 8pt; padding-left: 18pt; }
+  li { margin-bottom: 2pt; }
+  code, kbd, pre { font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 8.8pt; }
+  code { background: #f3f4f6; padding: 0 3px; border-radius: 3px; }
+  kbd { border: 1px solid #9ca3af; border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: #f9fafb; }
+  pre { background: #111827; color: #e5e7eb; padding: 7pt 9pt; border-radius: 5px; white-space: pre-wrap;
+        margin: 4pt 0 9pt; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 10pt; font-size: 9pt; break-inside: auto; }
+  th, td { border: 1px solid var(--line); padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  th { background: #f3f4f6; }
+  tr { break-inside: avoid; }
+  figure { margin: 6pt 0 12pt; break-inside: avoid; }
+  figure img { display: block; margin: 0 auto; width: 92%; border: 1px solid #d1d5db; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+  figcaption { font-size: 8.6pt; color: var(--muted); margin-top: 3pt; text-align: center; }
+  .note, .warn, .tip, .bad { border-left: 4px solid; padding: 6pt 9pt; margin: 6pt 0 10pt; border-radius: 0 5px 5px 0;
+       break-inside: avoid; }
+  .note { border-color: var(--accent); background: var(--soft); }
+  .tip { border-color: var(--ok); background: var(--okbg); }
+  .warn { border-color: var(--warn); background: var(--warnbg); }
+  .bad { border-color: var(--bad); background: var(--badbg); }
+  .note b:first-child, .tip b:first-child, .warn b:first-child, .bad b:first-child { display: block; margin-bottom: 2pt; }
+  .steps { counter-reset: s; list-style: none; padding-left: 0; }
+  .steps > li { counter-increment: s; position: relative; padding-left: 24pt; margin-bottom: 5pt; }
+  .steps > li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 16pt; height: 16pt;
+       border-radius: 50%; background: var(--accent); color: #fff; font-size: 8.5pt; font-weight: bold;
+       display: flex; align-items: center; justify-content: center; }
+
+  /* Couverture */
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .cover .credit { text-align: right; font-style: italic; color: var(--muted); font-size: 9.5pt; }
+  .cover .title { margin-top: 40mm; }
+  .cover .title .big { font-size: 46pt; font-weight: 800; color: var(--accent); letter-spacing: 2px; line-height: 1; }
+  .cover .title .sub { font-size: 17pt; margin-top: 8pt; }
+  .cover .title .desc { font-size: 11pt; color: var(--muted); margin-top: 14pt; max-width: 140mm; }
+  .cover .badges span { display: inline-block; border: 1px solid var(--accent); color: var(--accent); border-radius: 12px;
+       padding: 2pt 9pt; margin: 0 4pt 4pt 0; font-size: 9pt; }
+  .cover .foot { border-top: 1px solid var(--line); padding-top: 8pt; color: var(--muted); font-size: 9pt;
+       display: flex; justify-content: space-between; }
+
+  /* Sommaire */
+  .toc { break-before: page; }
+  .toc h1 { break-before: avoid; }
+  .toc ol { list-style: none; padding: 0; columns: 1; }
+  .toc li { display: flex; border-bottom: 1px dotted #d1d5db; padding: 3pt 0; }
+  .toc li a { color: var(--ink); text-decoration: none; flex: 1; }
+  .toc li span { color: var(--muted); }
+
+  /* Schéma du déroulement */
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6pt; margin: 8pt 0 12pt; }
+  .flow div { border: 1.5px solid var(--accent); border-radius: 6px; padding: 5pt 6pt; background: var(--soft);
+       font-size: 8.6pt; line-height: 1.3; min-height: 40pt; }
+  .flow div b { display: block; color: var(--accent); font-size: 9pt; margin-bottom: 2pt; }
+  .flow .phase { grid-column: 1 / -1; background: #111827; color: #fff; border-color: #111827; min-height: 0;
+       text-align: center; font-weight: bold; padding: 3pt; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+  a { color: var(--accent); }
+</style>
+<body>
+<!-- ============================ COUVERTURE ============================ -->
+<section class="cover">
+  <div class="credit">AAS (à la mémoire de ABI) - développé par ENNAJI Moh (Darkus)</div>
+  <div class="title">
+    <div class="big">AAS</div>
+    <div class="sub">Analyse d'Article Scientifique assistée par IA</div>
+    <div class="sub" style="font-size:13pt;color:#374151">Tutoriel d'utilisation — de la connexion de l'IA à la review simulée et aux recommandations</div>
+    <p class="desc">AAS lit un article scientifique, en vérifie la structure IMRaD et les références, mène une recherche
+      bibliographique, compare l'article aux travaux existants, évalue son originalité et sa méthodologie, puis simule
+      la review d'une revue cible choisie dans un catalogue de 75 000 revues et rédige des recommandations d'amélioration.</p>
+    <div class="badges"><span>Windows</span><span>macOS</span><span>Linux</span><span>Claude</span><span>ChatGPT / Codex</span><span>Ollama</span><span>OpenAlex</span><span>Crossref</span></div>
+  </div>
+  <div class="foot"><span>Version 0.1.0</span><span>Novembre 2026</span></div>
+</section>
+
+<!-- ============================ SOMMAIRE ============================ -->
+<section class="toc">
+  <h1>Sommaire</h1>
+  <ol>
+    <li><a href="#s1">1. Présentation d'AAS</a></li>
+    <li><a href="#s2">2. Installation et premier lancement</a></li>
+    <li><a href="#s2b">2 bis. Historique et exercices</a></li>
+    <li><a href="#s3">3. Connexion à l'IA</a></li>
+    <li><a href="#s4">4. Sélection et contrôle de l'article</a></li>
+    <li><a href="#s5">5. Analyse critique complète</a></li>
+    <li><a href="#s6">6. Review simulée : réglages manuels</a></li>
+    <li><a href="#s7">7. Review simulée : mode automatique et revues cibles</a></li>
+    <li><a href="#s8">8. Déroulement de la review</a></li>
+    <li><a href="#s9">9. Onglet Recommandations</a></li>
+    <li><a href="#s10">10. Documents produits, export et reprise d'un exercice</a></li>
+    <li><a href="#s11">11. Ligne de commande, configuration et sources</a></li>
+    <li><a href="#s12">12. Dépannage, raccourcis et limites</a></li>
+  </ol>
+  <div class="note"><b>Comment lire ce tutoriel</b>Les captures montrent l'interface réelle d'AAS. Les comptes affichés
+    sont fictifs (<code>prenom.nom@exemple.com</code>) et les réponses de l'IA sont simulées pour l'illustration.
+    Le catalogue des revues et les revues cibles sont, eux, réels (OpenAlex). L'article utilisé est l'exemple fourni
+    avec l'application (<code>exemples/article_exemple_drone_inspection.txt</code>), qui contient des défauts volontaires.</div>
+</section>
+
+<!-- ============================ 1. PRÉSENTATION ============================ -->
+<h1 id="s1">1. Présentation d'AAS</h1>
+<p>AAS est une application en <b>interface texte</b> : elle s'utilise dans un terminal, au clavier ou à la souris.
+  Elle ne contient pas d'IA : elle pilote l'IA de votre choix (Claude, ChatGPT/Codex ou un modèle local Ollama) et
+  interroge des bases bibliographiques ouvertes (OpenAlex, Semantic Scholar, arXiv, Crossref).</p>
+
+<div class="flow">
+  <div class="phase">Préparation</div>
+  <div><b>Historique</b>Reprendre un exercice enregistré ou en ouvrir un nouveau.</div>
+  <div><b>Connexion IA</b>Choix de l'IA, vérification du compte, des quotas ou de la clé, choix du modèle.</div>
+  <div><b>Choix de l'article</b>PDF, DOCX, DOC, ODT, RTF, TXT, MD, HTML.</div>
+  <div><b>Structure</b>IMRaD, mots-clés, DOI, figures, tableaux, appels de citations.</div>
+
+  <div class="phase">Analyse critique (9 documents)</div>
+  <div><b>1-2</b>Structure ; contribution, mots-clés, classification.</div>
+  <div><b>3-4</b>Recherche bibliographique ; comparaison avec chaque article trouvé.</div>
+  <div><b>5-7</b>Originalité ; méthodologie et reproductibilité ; vérification des références.</div>
+  <div><b>8-9</b>Faiblesses et améliorations ; synthèse et recommandation éditoriale.</div>
+  <div class="phase">Review simulée et recommandations</div>
+  <div><b>Revue cible</b>Réglage manuel, ou choix dans le catalogue après détection du domaine.</div>
+  <div><b>Contexte et prompt</b>Fiche de l'article, puis prompt de review généré pour cette revue.</div>
+  <div><b>Reviewers et éditeur</b>Rapports, décision, bilan extrait (notes, probabilités).</div>
+  <div><b>Recommandations</b>Actions priorisées, réécritures, lettre de réponse.</div>
+</div>
+
+<h2>Ce que fait AAS, ce qu'il ne fait pas</h2>
+<div class="two">
+<div class="tip"><b>AAS fait</b>
+  <ul><li>une relecture critique structurée, localisée et argumentée ;</li>
+      <li>une recherche bibliographique dans des bases ouvertes et la vérification des références par Crossref ;</li>
+      <li>une review simulée calibrée sur le niveau de la revue visée ;</li>
+      <li>des propositions concrètes de correction et de réécriture.</li></ul></div>
+<div class="warn"><b>AAS ne fait pas</b>
+  <ul><li>remplacer l'évaluation par les pairs ni la décision d'un éditeur ;</li>
+      <li>garantir l'exhaustivité de la recherche bibliographique ;</li>
+      <li>fournir le facteur d'impact JCR (non diffusé librement) : il affiche son équivalent ouvert.</li></ul></div>
+</div>
+
+<h2>Prérequis</h2>
+<ul>
+  <li>Au moins une IA : Claude Code CLI (abonnement Claude), Codex CLI (compte ChatGPT), une clé d'API Anthropic
+    ou OpenAI, ou Ollama avec un modèle installé. Procédure : <code>README-CONNEXION-IA.md</code>.</li>
+  <li>Une connexion Internet (recherche bibliographique, catalogue des revues, vérification des références).</li>
+  <li>Facultatif : <code>pandoc</code> (export DOCX et HTML du rapport complet), LibreOffice (fichiers .doc et .rtf).</li>
+</ul>
+
+<!-- ============================ 2. INSTALLATION ============================ -->
+<h1 id="s2">2. Installation et premier lancement</h1>
+<p>Décompressez <code>AAS-0.1.0.zip</code> (ou montez <code>AAS-0.1.0.iso</code>), puis lancez :</p>
+<table>
+  <tr><th>Système</th><th>Interface</th><th>Analyse sans interface</th></tr>
+  <tr><td>Windows</td><td>double-clic sur <code>aas.cmd</code></td><td><code>.\aas.cmd analyse article.pdf</code></td></tr>
+  <tr><td>Linux</td><td><code>./aas.sh</code></td><td><code>./aas.sh analyse article.pdf</code></td></tr>
+  <tr><td>macOS</td><td>double-clic sur <code>AAS.command</code></td><td><code>./aas.sh analyse article.pdf</code></td></tr>
+</table>
+<div class="note"><b>Premier lancement</b>Le lanceur installe Python 3.12 et les dépendances (environ 60 Mo) grâce
+  à l'outil <code>uv</code>, qu'il propose d'installer s'il manque. Les lancements suivants sont immédiats.
+  Le catalogue des revues est construit en arrière-plan lors du premier lancement (environ 2 minutes).</div>
+
+<!-- ============================ 2 bis. HISTORIQUE ============================ -->
+<h1 id="s2b">2 bis. Historique et exercices</h1>
+<p>Au démarrage, AAS affiche l'<b>historique des exercices</b>. Un exercice regroupe tout le travail fait sur un
+  article ; il est enregistré automatiquement, au fil des activités, dans le dossier <code>Exercices</code>
+  (par défaut <code>Documents/AAS/Exercices</code>).</p>
+<figure><img src="images/01_historique.svg"><figcaption>Figure 1 — Historique : chaque exercice avec son article et ses activités réalisées (✔) ; détail de l'exercice sélectionné.</figcaption></figure>
+<ul>
+  <li><b>Nouvel exercice</b> (<kbd>n</kbd>) : l'exercice est créé dès que vous choisissez un article.</li>
+  <li><b>Continuer l'exercice sélectionné</b> (<kbd>Entrée</kbd>) : l'article, les réglages de review, la revue
+    cible, le domaine détecté, la review et les recommandations sont rechargés.</li>
+  <li><b>Ouvrir le dossier</b> (<kbd>o</kbd>) : ouvre le dossier de l'exercice dans le gestionnaire de fichiers.</li>
+</ul>
+<pre>Exercices/
+├── Exercice1 (2026-11-27)/
+├── Exercice2 (2026-11-28)/
+└── Exercice3 (2026-11-28)/
+    ├── exercice.json          réglages, revue cible, domaine, historique de l'exercice
+    ├── Structure/        Structure.md, structure.json
+    ├── Contenu/          copie de l'article, Contenu.md, texte_extrait.txt
+    ├── Analyse/          01 à 09, Analyse.md, recherche.json, donnees.json
+    ├── Review/           10 à 12, Review.md, review.json
+    └── Recommandation/   13_recommandations.md, Recommandation.md</pre>
+<div class="note"><b>Rien n'est perdu</b>Si vous relancez une activité, ses documents précédents sont déplacés dans
+  <code>&lt;Activité&gt;/historique/&lt;date&gt;</code> avant d'être remplacés. Depuis l'écran de l'article, la touche
+  <kbd>h</kbd> ramène à l'historique ; <kbd>Échap</kbd> sur l'écran de connexion aussi.</div>
+
+<!-- ============================ 3. CONNEXION ============================ -->
+<h1 id="s3">3. Connexion à l'IA</h1>
+<p>Le premier écran liste les IA disponibles. AAS vérifie la connexion dès qu'une IA est sélectionnée.</p>
+<figure><img src="images/02_connexion_claude.svg"><figcaption>Figure 2 — Claude Code connecté : compte, abonnement, quotas restants sur 5 heures et sur la semaine.</figcaption></figure>
+<p>Pour une API (Anthropic ou OpenAI), un champ « Clé d'API » apparaît : collez la clé puis <kbd>Entrée</kbd>.
+  La clé est enregistrée seulement si elle fonctionne (fichier de configuration en accès restreint).</p>
+<figure><img src="images/03_cle_api.svg"><figcaption>Figure 3 — Saisie d'une clé d'API Anthropic.</figcaption></figure>
+<figure><img src="images/04_ollama.svg"><figcaption>Figure 4 — Ollama détecté : les modèles installés localement sont proposés.</figcaption></figure>
+<div class="warn"><b>Quota</b>Chaque analyse consomme le quota de l'IA choisie. La vérification de Claude Code
+  au lancement fait elle-même un petit appel.</div>
+
+<!-- ============================ 4. ARTICLE ============================ -->
+<h1 id="s4">4. Sélection et contrôle de l'article</h1>
+<p>Choisissez l'article dans l'arborescence de gauche ou tapez son chemin. L'onglet <b>Structure</b> affiche, sans
+  aucun appel à l'IA, les éléments principaux d'un article (structure IMRaD) avec un extrait de chacun.</p>
+<figure><img src="images/05_article_structure.svg"><figcaption>Figure 5 — Onglet Structure : éléments IMRaD, mots-clés, références avec DOI, appels de citations vers une référence absente ([9]) et référence jamais citée ([5]).</figcaption></figure>
+<p>L'onglet <b>Contenu</b> montre le texte extrait : utile pour vérifier la lecture d'un PDF (deux colonnes, en-têtes).</p>
+<figure><img src="images/06_article_contenu.svg"><figcaption>Figure 6 — Onglet Contenu.</figcaption></figure>
+
+<!-- ============================ 5. ANALYSE ============================ -->
+<h1 id="s5">5. Analyse critique complète</h1>
+<p>L'onglet <b>Analyse</b> règle les sources de recherche, le nombre d'articles à comparer, les documents à produire,
+  la vérification des références (Crossref) et l'export DOCX/HTML.</p>
+<figure><img src="images/07_analyse_options.svg"><figcaption>Figure 7 — Options de l'analyse complète.</figcaption></figure>
+<p>Le <b>diagnostic rapide</b> produit seulement la structure, la méthodologie et les améliorations (3 appels, sans recherche).</p>
+<figure><img src="images/08_analyse_en_cours.svg"><figcaption>Figure 8 — Analyse en cours : étape active avec chronomètre, journal à droite.</figcaption></figure>
+<figure><img src="images/09_analyse_terminee.svg"><figcaption>Figure 9 — Analyse terminée.</figcaption></figure>
+<figure><img src="images/10_resultats.svg"><figcaption>Figure 10 — Consultation des documents : liste à gauche, lecture à droite (<kbd>o</kbd> ouvre le dossier).</figcaption></figure>
+
+<!-- ============================ 6. REVIEW MANUELLE ============================ -->
+<h1 id="s6">6. Review simulée : réglages manuels</h1>
+<p>L'onglet <b>Review</b> simule l'évaluation de l'article par une revue. En mode <b>manuel</b>, vous réglez :</p>
+<table>
+  <tr><th>Paramètre</th><th>Choix</th></tr>
+  <tr><td>Type de revue</td><td>élite (rejet &gt; 90 %), premier plan (70-90 %), spécialisée établie (40-70 %), validité technique (&lt; 40 %)</td></tr>
+  <tr><td>Indexation</td><td>prestige, Web of Science / Scopus, base spécialisée, libre accès diamant, libre accès avec frais, non indexée</td></tr>
+  <tr><td>Quartile, facteur d'impact</td><td>Q1 à Q4 ; valeur cible</td></tr>
+  <tr><td>Discipline, classement</td><td>texte libre (ex. FNEGE rang 2, CORE A)</td></tr>
+  <tr><td>Reviewer principal</td><td>spécialiste senior, méthodologiste, pair direct, jeune chercheur, généraliste</td></tr>
+  <tr><td>Évaluation, reviewers, délai</td><td>double aveugle / simple / ouverte ; 1 à 4 reviewers ; 15 à 90 jours</td></tr>
+</table>
+<figure><img src="images/11_review_manuel.svg"><figcaption>Figure 11 — Jauge de difficulté (0-100) et barre de chaque paramètre, mises à jour à chaque choix.</figcaption></figure>
+<p>La jauge additionne les points de chaque paramètre et les classe en quatre paliers : accessible, modéré,
+  difficile, très difficile. Des alertes signalent les incohérences (revue d'élite en Q4) et les revues à vérifier
+  (risque de revue prédatrice).</p>
+
+<!-- ============================ 7. MODE AUTOMATIQUE ============================ -->
+<h1 id="s7">7. Review simulée : mode automatique et revues cibles</h1>
+<p>En mode <b>automatique</b>, vous choisissez la revue de destination dans un catalogue d'environ 75 000 revues,
+  classées par domaine et discipline. Le bouton <b>Détecter le domaine de l'article</b> classe l'article (OpenAlex,
+  sans IA) et liste les revues qui publient sur ses thèmes depuis cinq ans.</p>
+<figure><img src="images/12_domaine_revues_cibles.svg"><figcaption>Figure 12 — Domaine détecté, thèmes et mots-clés ; revues cibles spécialisées (S) et généralistes (G), ★ = même sous-discipline, avec le nombre d'articles publiés sur ces thèmes.</figcaption></figure>
+<div class="warn"><b>Confidentialité</b>La détection envoie le titre et le résumé de l'article à OpenAlex. Pour un
+  manuscrit confidentiel, choisissez la discipline à la main dans la liste.</div>
+<p>Le filtre « Revues cibles » propose toutes les revues, les spécialisées ou les généralistes ; le quartile et la
+  recherche par nom ou ISSN s'appliquent aussi. Surligner une revue affiche sa fiche et règle la review.</p>
+<figure><img src="images/13_revue_cible_fiche.svg"><figcaption>Figure 13 — Fiche de la revue : métriques en barres et règles de review déduites.</figcaption></figure>
+<table>
+  <tr><th>Métrique</th><th>Signification</th></tr>
+  <tr><td>IF≈</td><td>citations moyennes à 2 ans (OpenAlex), équivalent ouvert du facteur d'impact, et centile dans la discipline</td></tr>
+  <tr><td>Indice h, quartile</td><td>quartile estimé par discipline, ou quartile SJR si le fichier SCImago est importé</td></tr>
+  <tr><td>SJR, SNIP, CiteScore</td><td>fichier CSV de scimagojr.com placé dans Téléchargements, ou clé Elsevier</td></tr>
+  <tr><td>Accès, listes</td><td>libre accès, DOAJ, frais de publication ; listes MEDLINE, ERIH PLUS, JUFO, ANVUR, Norvège…</td></tr>
+</table>
+<figure><img src="images/14_review_auto_parametres.svg"><figcaption>Figure 14 — Paramètres déduits de la revue, difficulté et barres ; tout reste modifiable.</figcaption></figure>
+<div class="note"><b>Mise à jour du catalogue</b>Le catalogue est mis à jour depuis OpenAlex à chaque lancement, en
+  arrière-plan. Sans clé, OpenAlex accorde 1 000 requêtes par jour et par adresse IP ; une mise à jour en demande
+  environ 400 : elle est reportée si le budget du jour ne suffit pas. Une clé OpenAlex gratuite
+  (<code>OPENALEX_API_KEY</code>) donne 10 000 requêtes par jour.</div>
+
+<!-- ============================ 8. DÉROULEMENT ============================ -->
+<h1 id="s8">8. Déroulement de la review</h1>
+<ol class="steps">
+  <li><b>Chargement du contexte</b> : l'IA lit l'article et produit la fiche de contexte (question, contributions,
+    méthodes, résultats, affirmations à vérifier), transmise à tous les appels suivants.</li>
+  <li><b>Génération du prompt de review</b> : à partir des réglages, l'IA rédige les consignes adaptées à la revue
+    et à l'article, une grille de critères pondérés, le focus de chaque reviewer et les seuils de décision.</li>
+  <li><b>Reviewers</b> : chacun applique ce prompt et note chaque critère ; en double aveugle, il signale ce qui
+    lèverait l'anonymat.</li>
+  <li><b>Éditeur</b> : pré-évaluation (desk review), contradictions entre reviewers, décision, modifications exigées.</li>
+  <li><b>Extraction du bilan</b> : notes pondérées, consensus, probabilités, liste des modifications (<code>review.json</code>).</li>
+</ol>
+<figure><img src="images/15_review_en_cours.svg"><figcaption>Figure 15 — Review en cours : la barre avance à chaque appel, l'appel en cours est indiqué.</figcaption></figure>
+<figure><img src="images/16_review_terminee.svg"><figcaption>Figure 16 — Review terminée.</figcaption></figure>
+<figure><img src="images/20_prompt_review.svg"><figcaption>Figure 17 — Le prompt de review généré (document 11), avec sa grille pondérée.</figcaption></figure>
+<div class="warn"><b>Coût</b>Une review fait (nombre de reviewers + 3) appels à l'IA, chacun souvent de 1 à 3 minutes.</div>
+
+<!-- ============================ 9. RECOMMANDATIONS ============================ -->
+<h1 id="s9">9. Onglet Recommandations</h1>
+<p>L'onglet affiche le bilan de la dernière review de l'article en barres de progression.</p>
+<figure><img src="images/17_recommandations_bilan.svg"><figcaption>Figure 18 — Bilan : décision, note globale, probabilités d'acceptation et de rejet direct, notes par critère, reviewers, modifications exigées.</figcaption></figure>
+<p>Le bouton <b>Générer les recommandations</b> (1 appel) produit un plan d'amélioration fondé sur les résultats de
+  la review : diagnostic des critères les plus faibles, actions priorisées avec effort et gain, réécritures prêtes à
+  l'emploi, analyses complémentaires, brouillon de lettre de réponse et stratégie de soumission.</p>
+<figure><img src="images/18_recommandations_texte.svg"><figcaption>Figure 19 — Recommandations affichées dans l'onglet.</figcaption></figure>
+
+<!-- ============================ 10. DOCUMENTS ============================ -->
+<h1 id="s10">10. Documents produits</h1>
+<p>Les documents de chaque activité sont rangés dans le dossier de l'exercice (voir la section 2 bis).</p>
+<table>
+  <tr><th>Fichier</th><th>Contenu</th></tr>
+  <tr><td><code>01_analyse_structure.md</code></td><td>IMRaD, fiche d'identité, titre et résumé, figures, anomalies S*</td></tr>
+  <tr><td><code>02_contribution.md</code></td><td>Question de recherche, contributions C1…, mots-clés, classification, requêtes</td></tr>
+  <tr><td><code>03_recherche_bibliographique.md</code></td><td>Articles trouvés, cités ou non par l'article</td></tr>
+  <tr><td><code>04_comparaison_articles.md</code></td><td>Comparaison problème / méthode / données / résultats, catégories D/P/C</td></tr>
+  <tr><td><code>05_originalite_positionnement.md</code></td><td>Originalité de chaque contribution, état de l'art omis, anomalies O*</td></tr>
+  <tr><td><code>06_methodologie_reproductibilite.md</code></td><td>Grilles CONSORT/PRISMA…, statistiques, validité, éthique, anomalies M*</td></tr>
+  <tr><td><code>07_verification_references.md</code></td><td>Contrôle Crossref, références suspectes, autocitations, anomalies R*</td></tr>
+  <tr><td><code>08_faiblesses_ameliorations.md</code></td><td>Rapport de relecteur, réécritures, questions aux auteurs</td></tr>
+  <tr><td><code>09_rapport_synthese.md</code></td><td>Tableau de bord et recommandation éditoriale</td></tr>
+  <tr><td><code>10_contexte_article.md</code> à <code>13_recommandations.md</code></td><td>Review : contexte, prompt généré, review et bilan, recommandations</td></tr>
+  <tr><td><code>Structure.md</code>, <code>Contenu.md</code>, <code>Analyse.md</code>, <code>Review.md</code>, <code>Recommandation.md</code></td><td>Document de synthèse de chaque activité (exportable en MD, DOCX, PDF)</td></tr>
+  <tr><td><code>donnees.json</code>, <code>review.json</code>, <code>exercice.json</code></td><td>Données brutes et état de l'exercice</td></tr>
+</table>
+
+<h2>Exporter les documents d'une activité</h2>
+<p>L'onglet <b>Exercice</b> liste les activités réalisées. Choisissez les activités, les formats (Markdown, Word,
+  PDF) et le dossier de destination, puis <b>Exporter</b> : un document par activité et par format
+  (<code>Exercice3_(2026-11-28)_Review.pdf</code>…).</p>
+<figure><img src="images/19_exercice_export.svg"><figcaption>Figure 20 — Onglet Exercice : activités réalisées, choix des documents, des formats et de la destination, résultat de l'export.</figcaption></figure>
+<div class="note"><b>Conversion</b>Word : pandoc s'il est installé, sinon conversion intégrée. PDF : Chrome,
+  Chromium ou Edge, installés sur la machine, impriment le document.</div>
+<h2>Reprendre un exercice</h2>
+<figure><img src="images/21_historique_reprise.svg"><figcaption>Figure 21 — De retour dans l'historique, l'exercice apparaît avec toutes ses activités réalisées ; « Continuer » le rouvre tel qu'il a été laissé.</figcaption></figure>
+
+<!-- ============================ 11. CLI ============================ -->
+<h1 id="s11">11. Ligne de commande, configuration et sources</h1>
+<pre>aas                                   interface texte
+aas tui ~/Articles                    sélecteur ouvert sur un dossier
+aas test                              état de chaque IA (consomme un peu de quota)
+aas -p claude-cli analyse article.pdf -s ia,openalex,arxiv -n 10
+aas analyse article.pdf -e structure,methodologie   (crée un nouvel exercice)
+aas config                            crée et affiche le fichier de configuration</pre>
+<table>
+  <tr><th>Source</th><th>Prérequis</th></tr>
+  <tr><td><code>ia</code></td><td>aucun ; recherche web pour Claude Code et Codex, références « non vérifiées » pour les autres IA</td></tr>
+  <tr><td><code>openalex</code>, <code>arxiv</code>, <code>crossref</code></td><td>aucun (gratuit)</td></tr>
+  <tr><td><code>semantic_scholar</code></td><td>débit limité sans clé (<code>S2_API_KEY</code>)</td></tr>
+</table>
+<p>Clés facultatives (variables d'environnement ou section <code>[keys]</code> de la configuration) :
+  <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>, <code>S2_API_KEY</code>, <code>OPENALEX_API_KEY</code>,
+  <code>ELSEVIER_API_KEY</code>. Configuration : <code>~/.config/aas/config.toml</code> (Windows :
+  <code>%APPDATA%\aas\config.toml</code>).</p>
+
+<!-- ============================ 12. DÉPANNAGE ============================ -->
+<h1 id="s12">12. Dépannage, raccourcis et limites</h1>
+<table>
+  <tr><th>Symptôme</th><th>Solution</th></tr>
+  <tr><td>« aucun texte extrait »</td><td>PDF scanné : passer un OCR (<code>ocrmypdf</code>)</td></tr>
+  <tr><td>Rubriques non reconnues</td><td>Titres non standard ou PDF en deux colonnes : vérifier l'onglet Contenu</td></tr>
+  <tr><td>Une étape reste longtemps active</td><td>Normal : un appel à l'IA dure souvent 1 à 3 minutes (chronomètre affiché)</td></tr>
+  <tr><td>« Limite d'usage atteinte »</td><td>Quota de l'IA épuisé : relancer plus tard ou choisir une autre IA</td></tr>
+  <tr><td>Semantic Scholar : 429</td><td>Débit limité sans clé : demander une clé gratuite</td></tr>
+  <tr><td>Catalogue « mise à jour reportée »</td><td>Budget OpenAlex du jour insuffisant : le catalogue en cache reste utilisable</td></tr>
+</table>
+<table>
+  <tr><th>Écran</th><th>Touche</th><th>Action</th></tr>
+  <tr><td>Tous</td><td><kbd>Ctrl</kbd>+<kbd>Q</kbd></td><td>Quitter</td></tr>
+  <tr><td>Connexion</td><td><kbd>r</kbd> / <kbd>k</kbd></td><td>Revérifier / changer la clé d'API</td></tr>
+  <tr><td>Analyse</td><td><kbd>Échap</kbd></td><td>Interrompre ; retour une fois terminée</td></tr>
+  <tr><td>Résultats</td><td><kbd>o</kbd> / <kbd>n</kbd></td><td>Ouvrir le dossier / nouvelle analyse</td></tr>
+</table>
+<h2>Limites</h2>
+<ul>
+  <li>La review simulée et les recommandations sont produites par une IA : elles aident à préparer une soumission
+    mais ne prédisent pas la décision réelle d'une revue.</li>
+  <li>Le facteur d'impact JCR n'est pas disponible librement ; IF≈ peut différer de la valeur officielle.</li>
+  <li>Une référence non trouvée par Crossref n'est pas forcément fausse (livres, rapports, actes non indexés).</li>
+  <li>Les textes très longs sont tronqués à 120 000 caractères (réglage <code>max_chars</code>).</li>
+</ul>
+<p style="margin-top:24pt; text-align:right; color:var(--muted); font-style:italic">AAS (à la mémoire de ABI) - développé par ENNAJI Moh (Darkus)</p>
+</body>
+</html>
