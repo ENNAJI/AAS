@@ -49,6 +49,18 @@ SECTIONS = {
                      r"|manuscript region of origin|additional information|question|author agreement|declaration of interest.*",
 }
 # Rubriques gardées à leur première occurrence (page de garde et manuscrit répètent souvent titre et résumé)
+# Libellés affichés (TUI, Structure.md) ; les clés de SECTIONS restent internes
+LIBELLES = {"titre": "Titre", "resume": "Résumé", "points_forts": "Points forts", "mots_cles": "Mots-clés",
+            "introduction": "Introduction", "etat_de_l_art": "État de l'art", "methodes": "Méthodes",
+            "resultats": "Résultats", "discussion": "Discussion", "conclusion": "Conclusion",
+            "remerciements": "Remerciements", "declarations": "Déclarations", "references": "Références",
+            "annexes": "Annexes", "administratif": "Métadonnées de soumission", "autres": "Autres sections"}
+
+
+def libelles(keys: list[str]) -> str:
+    return ", ".join(LIBELLES.get(k, k) for k in keys) or "—"
+
+
 FIRST_ONLY = {"titre", "resume", "mots_cles"}
 # Étiquettes de métadonnées suivies de « : » en début de ligne (Editorial Manager)
 ADMIN_INLINE = re.compile(r"^(manuscript number|article type|corresponding author|order of authors|suggested reviewers"

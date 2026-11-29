@@ -42,7 +42,7 @@ from textual.widgets.option_list import Option
 
 from . import CREDIT, exercises, journals, review, search
 from .config import load_config, output_dir, save_config
-from .documents import SUPPORTED, ArticleDocument, load_document
+from .documents import SUPPORTED, ArticleDocument, libelles, load_document
 from .pipeline import ALL_STEPS, REVIEW_IDS, SOURCES, STEPS, Analysis, Event, Options
 from .providers import PROVIDERS, Provider, Status, make_provider
 
@@ -739,8 +739,8 @@ class DocumentScreen(Screen):
                          "Vérifier l'onglet Contenu (titres de rubriques non standard ? article de synthèse ?).")
         else:
             lines.append("[green]Tous les éléments principaux sont présents.[/]")
-        lines += ["", "[b]Rubriques reconnues[/b] : " + (", ".join(r.replace("_", " ") for r in s["rubriques_detectees"]) or "—"),
-                  "[yellow]Rubriques non reconnues[/] : " + (", ".join(r.replace("_", " ") for r in s["rubriques_absentes"]) or "—"),
+        lines += ["", "[b]Rubriques reconnues[/b] : " + libelles(s["rubriques_detectees"]),
+                  "[yellow]Rubriques absentes[/] : " + libelles(s["rubriques_absentes"]),
                   f"DOI de l'article : {s['doi_article'] or '—'}",
                   f"Figures citées : {', '.join(map(str, s['figures_citees'])) or '—'} — "
                   f"tableaux : {', '.join(map(str, s['tableaux_cites'])) or '—'}"]
@@ -823,6 +823,7 @@ class RunScreen(Screen):
         if "review" in self.units:
             self.units["review"] = (opts.review.reviewers if opts.review else 2) + 1
         self.used: dict[str, int] = {}
+        self.hinted = False  # indication de durée des appels : une seule fois
         self.current: tuple[str, str, float] | None = None  # (étape, titre, début)
         self.detail = ""
 
@@ -876,7 +877,9 @@ class RunScreen(Screen):
         if e.kind == "start":
             self.current, self.detail = (e.step, e.message, time.monotonic()), ""
             self._tick()
-            log.write(f"[cyan]▶ {e.message}[/] (appel à l'IA : souvent 1 à 3 minutes par appel)")
+            hint = "" if self.hinted else " [dim](un appel à l'IA dure souvent 1 à 3 minutes)[/]"
+            self.hinted = True
+            log.write(f"[cyan]▶ {e.message}[/]{hint}")
         elif e.kind in ("done", "error"):
             elapsed = f" ({int(time.monotonic() - self.current[2])} s)" if self.current else ""
             self.current = None
@@ -934,8 +937,8 @@ class ResultsScreen(Screen):
         yield Header()
         yield Static(CREDIT, classes="credit")
         with Horizontal():
-            yield OptionList(*[Option(f"{f.parent.name} › {f.stem.replace('_', ' ')}"
-                                      if f.parent != self.folder else f.stem.replace("_", " "), id=str(f))
+            yield OptionList(*[Option(f"{f.parent.name} › {doc_label(f.stem)}"
+                                      if f.parent != self.folder else doc_label(f.stem), id=str(f))
                                for f in files], id="files")
             with VerticalScroll(id="viewer"):
                 yield Markdown("Choisir un document à gauche.")
@@ -952,6 +955,12 @@ class ResultsScreen(Screen):
     def action_new(self) -> None:
         while not isinstance(self.app.screen, DocumentScreen) and len(self.app.screen_stack) > 2:
             self.app.pop_screen()  # retour à l'écran de l'article
+
+
+def doc_label(stem: str) -> str:
+    """« 06_methodologie_reproductibilite » → « 06 Méthodologie, validité et reproductibilité »."""
+    title = next((t for _, f, t in ALL_STEPS if f == stem), None)
+    return f"{stem[:2]} {title}" if title else stem.replace("_", " ")
 
 
 def open_folder(folder: Path) -> None:
@@ -1090,8 +1099,16 @@ class AasApp(App):
         self.exercise: exercises.Exercise | None = None
 
     def on_mount(self) -> None:
+        if self.cfg.get("theme") in self.available_themes:
+            self.theme = self.cfg["theme"]
+        self.theme_changed_signal.subscribe(self, self._theme_changed)
         self.push_screen(HistoryScreen())
         self.load_catalogue()
+
+    def _theme_changed(self, theme) -> None:
+        if self.cfg.get("theme") != theme.name:  # thème choisi dans la palette : gardé pour la prochaine fois
+            self.cfg["theme"] = theme.name
+            save_config(self.cfg)
 
     @work(thread=True, group="catalogue")
     def load_catalogue(self) -> None:

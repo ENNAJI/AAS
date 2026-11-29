@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import CREDIT
+from .documents import libelles
 
 ACTIVITIES = ["Structure", "Contenu", "Analyse", "Review", "Recommandation"]
 # Activité de chaque étape du pipeline
@@ -109,8 +110,8 @@ class Exercise:
         cit = s["appels_citations"]
         lines += ["", "## Indicateurs", "",
                   f"- Mots-clés : {', '.join(s['mots_cles']) or '—'}",
-                  f"- Rubriques reconnues : {', '.join(s['rubriques_detectees']) or '—'}",
-                  f"- Rubriques absentes : {', '.join(s['rubriques_absentes']) or '—'}",
+                  f"- Rubriques reconnues : {libelles(s['rubriques_detectees'])}",
+                  f"- Rubriques absentes : {libelles(s['rubriques_absentes'])}",
                   f"- Figures citées : {', '.join(map(str, s['figures_citees'])) or '—'} ; tableaux : "
                   f"{', '.join(map(str, s['tableaux_cites'])) or '—'}",
                   f"- Références : {s['nb_references']} (dont {s['references_avec_doi']} avec DOI)",

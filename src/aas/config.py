@@ -14,6 +14,7 @@ CONFIG_PATH = Path(os.environ.get("AAS_CONFIG", _DEFAULT_CFG)).expanduser()
 
 DEFAULTS: dict = {
     "provider": "claude-cli",
+    "theme": "textual-dark",  # thème de l'interface (Ctrl+P › Change theme), mémorisé
     "output_dir": "~/Documents/AAS",
     "exercices_dir": "~/Documents/AAS/Exercices",  # un dossier par exercice, un sous-dossier par activité
     "export_dir": "~/Documents",  # destination proposée pour l'export des documents
