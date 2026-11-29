@@ -15,11 +15,11 @@ from pathlib import Path
 
 from textual.widgets import Button, Input, OptionList, RadioSet, Select, Static, TabbedContent
 
+import aas.exercises
 import aas.journals
 import aas.tui
 from aas.config import CONFIG_PATH
 from aas.providers import AnthropicAPI, ClaudeCLI, CodexCLI, Ollama, OpenAIAPI, Provider, Status
-import aas.exercises
 from aas.tui import AasApp, DocumentScreen, HistoryScreen, ResultsScreen, RunScreen
 
 aas.tui.output_dir = lambda cfg: Path("~/Documents/AAS")  # chemin affiché tel que l'utilisateur le verra

@@ -3,22 +3,32 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import shutil
 import subprocess
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
 
 from . import CREDIT, prompts, review
 from .documents import ArticleDocument
 from .jsonutil import extract_json, strip_json
 from .providers import QUOTA, Provider
-from .search import (AISource, Article, ArxivSource, CrossrefSource, OpenAlexSource, SemanticScholarSource, dedupe,
-                     dump, mark_cited)
+from .search import (
+    AISource,
+    Article,
+    ArxivSource,
+    CrossrefSource,
+    OpenAlexSource,
+    SemanticScholarSource,
+    dedupe,
+    dump,
+    mark_cited,
+)
 
 # (identifiant, fichier produit, titre)
 STEPS = [
@@ -455,10 +465,8 @@ class Analysis:
         data = dict(self.data)
         old = self.out / "donnees.json"
         if old.exists():  # dossier complété : on garde les données des étapes précédentes
-            try:
+            with contextlib.suppress(ValueError):
                 data = {**json.loads(old.read_text(encoding="utf-8")).get("donnees", {}), **data}
-            except ValueError:
-                pass
         meta = {"article": str(self.doc.path), "statistiques": self.doc.stats(), "ia": self.provider.name,
                 "modele": self.provider.model, "sources": self.opt.sources, "donnees": data,
                 "articles_trouves": [a.to_dict() for a in self.found]}
@@ -477,6 +485,6 @@ class Analysis:
                        "--metadata", f"author={CREDIT}", "--toc"]
                 if ext == "html":
                     cmd += ["--standalone", "--embed-resources"]
-                r = subprocess.run(cmd, capture_output=True, text=True)
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=300, check=False)
                 if r.returncode:
                     self.emit("log", "", f"export {ext} échoué : {r.stderr[:200]}")

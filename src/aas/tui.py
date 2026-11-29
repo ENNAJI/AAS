@@ -8,18 +8,36 @@ import os
 import subprocess
 import sys
 import time
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable
 
+from rich.markup import escape
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
-from textual.widgets import (Button, Checkbox, DirectoryTree, Footer, Header, Input, Label, Markdown,
-                             OptionList, ProgressBar, RadioButton, RadioSet, RichLog, Select, SelectionList, Static,
-                             TabbedContent, TabPane, TextArea)
-from rich.markup import escape
+from textual.widgets import (
+    Button,
+    Checkbox,
+    DirectoryTree,
+    Footer,
+    Header,
+    Input,
+    Label,
+    Markdown,
+    OptionList,
+    ProgressBar,
+    RadioButton,
+    RadioSet,
+    RichLog,
+    Select,
+    SelectionList,
+    Static,
+    TabbedContent,
+    TabPane,
+    TextArea,
+)
 from textual.widgets.option_list import Option
 
 from . import CREDIT, exercises, journals, review
@@ -210,9 +228,8 @@ class DocumentScreen(Screen):
                 yield Input(placeholder="Chemin du fichier puis Entrée", id="path")
                 yield ArticleTree(self.app.start_dir, id="tree")
             with TabbedContent(id="tabs"):
-                with TabPane("Structure", id="tab-structure"):
-                    with VerticalScroll():
-                        yield Static("Aucun document sélectionné.", id="preview")
+                with TabPane("Structure", id="tab-structure"), VerticalScroll():
+                    yield Static("Aucun document sélectionné.", id="preview")
                 with TabPane("Contenu", id="tab-content"):
                     yield TextArea("", read_only=True, soft_wrap=True, show_line_numbers=True, id="content")
                 with TabPane("Analyse", id="tab-run"):
@@ -295,30 +312,28 @@ class DocumentScreen(Screen):
                         with Horizontal(classes="buttons"):
                             yield Button("Lancer la review ▶ (contexte → prompt → reviewers → éditeur)",
                                          id="review-run", variant="primary", disabled=True)
-                with TabPane("Exercice", id="tab-ex"):
-                    with VerticalScroll(id="exo"):
-                        yield Static("Aucun exercice : choisir un article (un exercice est créé automatiquement).",
-                                     id="ex-info")
-                        yield Label("Documents à exporter (un document par activité)")
-                        yield SelectionList[str](*[(a, a, True) for a in exercises.ACTIVITIES], id="ex-acts")
-                        yield Label("Formats")
-                        yield SelectionList[str](*[(v, k, k in ("md", "pdf")) for k, v in exercises.FORMATS.items()],
-                                                 id="ex-formats")
-                        yield Label("Dossier de destination")
-                        yield Input(str(Path(cfg.get("export_dir") or "~/Documents").expanduser()), id="ex-dest")
-                        with Horizontal(classes="buttons"):
-                            yield Button("Exporter ▶", id="ex-export", variant="primary", disabled=True)
-                            yield Button("Ouvrir le dossier de l'exercice", id="ex-open", disabled=True)
-                            yield Button("Voir les documents", id="ex-docs", disabled=True)
-                        yield Static("", id="ex-result")
-                with TabPane("Recommandations", id="tab-reco"):
-                    with VerticalScroll(id="reco"):
-                        yield Static("Choisir un article puis lancer la review (onglet Review).", id="rc-bilan")
-                        with Horizontal(classes="buttons"):
-                            yield Button("Générer les recommandations ▶", id="rec-run", variant="primary",
-                                         disabled=True)
-                            yield Button("Voir tous les documents", id="rec-docs", disabled=True)
-                        yield Markdown("", id="rc-md")
+                with TabPane("Exercice", id="tab-ex"), VerticalScroll(id="exo"):
+                    yield Static("Aucun exercice : choisir un article (un exercice est créé automatiquement).",
+                                 id="ex-info")
+                    yield Label("Documents à exporter (un document par activité)")
+                    yield SelectionList[str](*[(a, a, True) for a in exercises.ACTIVITIES], id="ex-acts")
+                    yield Label("Formats")
+                    yield SelectionList[str](*[(v, k, k in ("md", "pdf")) for k, v in exercises.FORMATS.items()],
+                                             id="ex-formats")
+                    yield Label("Dossier de destination")
+                    yield Input(str(Path(cfg.get("export_dir") or "~/Documents").expanduser()), id="ex-dest")
+                    with Horizontal(classes="buttons"):
+                        yield Button("Exporter ▶", id="ex-export", variant="primary", disabled=True)
+                        yield Button("Ouvrir le dossier de l'exercice", id="ex-open", disabled=True)
+                        yield Button("Voir les documents", id="ex-docs", disabled=True)
+                    yield Static("", id="ex-result")
+                with TabPane("Recommandations", id="tab-reco"), VerticalScroll(id="reco"):
+                    yield Static("Choisir un article puis lancer la review (onglet Review).", id="rc-bilan")
+                    with Horizontal(classes="buttons"):
+                        yield Button("Générer les recommandations ▶", id="rec-run", variant="primary",
+                                     disabled=True)
+                        yield Button("Voir tous les documents", id="rec-docs", disabled=True)
+                    yield Markdown("", id="rc-md")
         yield Footer()
 
     def on_mount(self) -> None:
@@ -466,7 +481,7 @@ class DocumentScreen(Screen):
                  f"Indice h                        {b(j.centile_h, 100, f'{j.h} — centile {j.centile_h:.0f}')}",
                  f"Quartile {'SJR' if j.sjr_quartile else 'estimé'}                 "
                  f"{b(qn, 4, j.q or '—')}",
-                 f"SJR (SCImago)                   " + (b(min(sjr, 10), 10, f'{sjr:.3f}') if sjr else
+                 "SJR (SCImago)                   " + (b(min(sjr, 10), 10, f'{sjr:.3f}') if sjr else
                                                        "[dim]non disponible : importer le CSV de scimagojr.com ou clé Elsevier[/]"),
                  ]
         snip, cs = m.get("snip") or j.snip, m.get("citescore") or j.citescore

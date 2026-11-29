@@ -295,7 +295,7 @@ def export(ex: Exercise, activities: list[str], formats: list[str], dest: Path) 
                             page.write_text(md_to_html(md, title), encoding="utf-8")
                         subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
                                         f"--user-data-dir={Path(tmp) / 'profil'}", f"--print-to-pdf={out}",
-                                        page.as_uri()], capture_output=True, timeout=180)
+                                        page.as_uri()], capture_output=True, timeout=180, check=False)
                     if not out.exists():
                         raise RuntimeError("le navigateur n'a pas produit le PDF")
                 made.append(out)

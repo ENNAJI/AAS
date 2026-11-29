@@ -96,7 +96,7 @@ def _exec(cmd: list[str], stdin: str, files: dict[str, str] | None = None,
             args = [str(path) if a == "{" + name + "}" else a for a in args]
         try:
             return subprocess.run(args, input=stdin, capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", timeout=timeout, cwd=tmp)
+                                  errors="replace", timeout=timeout, cwd=tmp, check=False)
         except subprocess.TimeoutExpired as e:
             raise ProviderError(f"{cmd[0]} : délai dépassé ({timeout} s)") from e
         except OSError as e:

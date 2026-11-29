@@ -169,7 +169,9 @@ class ArxivSource:
                           params={"search_query": terms, "max_results": min(limit, 50), "sortBy": "relevance"})
                 r.raise_for_status()
                 for e in ET.fromstring(r.text).findall("a:entry", self.NS):
-                    get = lambda tag: " ".join((e.findtext(tag, "", self.NS) or "").split())  # noqa: E731
+                    def get(tag: str, e: ET.Element = e) -> str:
+                        return " ".join((e.findtext(tag, "", self.NS) or "").split())
+
                     doi = (e.findtext("arxiv:doi", "", self.NS) or "").lower()
                     out.append(Article(
                         titre=get("a:title"),

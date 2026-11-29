@@ -253,7 +253,7 @@ def _soffice_txt(path: Path) -> str:
         profile = Path(tmp, "profil").as_uri()
         subprocess.run([exe, f"-env:UserInstallation={profile}", "--headless", "--convert-to",
                         "txt:Text (encoded):UTF8", "--outdir", tmp, str(path)],
-                       capture_output=True, timeout=180)
+                       capture_output=True, timeout=180, check=False)
         out = Path(tmp) / (path.stem + ".txt")
         if not out.exists():
             raise ValueError(f"conversion de {path.name} par LibreOffice impossible")
@@ -356,7 +356,7 @@ def split_references(block: str) -> list[str]:
     for pat in (r"(?m)^\s*\[(\d{1,3})\]\s*", r"(?m)^\s*(\d{1,3})[.)]\s+"):
         parts = re.split(pat, block)
         refs, expected = [], 1
-        for num, body in zip(parts[1::2], parts[2::2]):
+        for num, body in zip(parts[1::2], parts[2::2], strict=False):
             if int(num) == expected:
                 refs.append(" ".join(body.split()))
                 expected += 1

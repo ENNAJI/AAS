@@ -4,16 +4,17 @@ facultatif par SCImago (fichier CSV) et Elsevier (SJR, SNIP, CiteScore) ; règle
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import gzip
 import json
 import time
 from bisect import bisect_right
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
 
 import httpx
 
@@ -46,9 +47,11 @@ MULTI = {"nature", "science", "proceedings of the national academy of sciences",
          "science advances", "nature communications", "heliyon", "iscience", "royal society open science", "peerj",
          "national science review", "philosophical transactions of the royal society a", "sage open",
          "proceedings of the royal society b", "cell reports", "patterns", "pnas nexus", "plos biology"}
-FR = {  # domaines et disciplines OpenAlex (classification ASJC de Scopus)
-    "Health Sciences": "Sciences de la santé", "Life Sciences": "Sciences de la vie",
-    "Physical Sciences": "Sciences physiques et ingénierie", "Social Sciences": "Sciences humaines et sociales",
+# Domaines OpenAlex, à part : « Social Sciences » est à la fois un domaine et une discipline
+DOMAINES_FR = {"Health Sciences": "Sciences de la santé", "Life Sciences": "Sciences de la vie",
+               "Physical Sciences": "Sciences physiques et ingénierie",
+               "Social Sciences": "Sciences humaines et sociales"}
+FR = {  # disciplines OpenAlex (classification ASJC de Scopus)
     "Agricultural and Biological Sciences": "Agronomie et biologie", "Arts and Humanities": "Arts et humanités",
     "Biochemistry, Genetics and Molecular Biology": "Biochimie, génétique et biologie moléculaire",
     "Business, Management and Accounting": "Gestion, management et comptabilité",
@@ -144,7 +147,7 @@ def _topics(s: dict) -> tuple[str, str, str]:
     if (s.get("display_name") or "").lower() in MULTI:
         return "Multidisciplinaire", "Multidisciplinaire", ""
     dom, fld = max(share, key=share.get)
-    return FR.get(dom, dom), FR.get(fld, fld), sub.get(fld, ("", 0))[0]
+    return DOMAINES_FR.get(dom, dom), FR.get(fld, fld), sub.get(fld, ("", 0))[0]
 
 
 class Catalogue:
@@ -360,10 +363,8 @@ def elsevier_metrics(cfg: dict, j: Journal) -> dict:
     e = (r.json().get("serial-metadata-response", {}).get("entry") or [{}])[0]
     val = lambda lst: float(((e.get(lst) or {}).get(lst[:-4]) or [{}])[0].get("$") or 0) or None  # noqa: E731
     out = {"sjr": val("SJRList"), "snip": val("SNIPList")}
-    try:
+    with contextlib.suppress(ValueError):
         out["citescore"] = float(e.get("citeScoreYearInfoList", {}).get("citeScoreCurrentMetric") or 0) or None
-    except ValueError:
-        pass
     return out
 
 
@@ -441,7 +442,7 @@ def detect_domain(cfg: dict, title: str, abstract: str) -> dict:
     topics = [{"id": t["id"].rsplit("/", 1)[-1], "theme": t.get("display_name", ""), "score": round(t.get("score") or 0, 3),
                "sous_discipline": (t.get("subfield") or {}).get("display_name", ""),
                "discipline": FR.get((t.get("field") or {}).get("display_name", ""), (t.get("field") or {}).get("display_name", "")),
-               "domaine": FR.get((t.get("domain") or {}).get("display_name", ""), (t.get("domain") or {}).get("display_name", ""))}
+               "domaine": DOMAINES_FR.get((t.get("domain") or {}).get("display_name", ""), (t.get("domain") or {}).get("display_name", ""))}
               for t in d.get("topics") or []]
     if not topics:
         raise ValueError("domaine non détecté (titre et résumé trop courts ?)")

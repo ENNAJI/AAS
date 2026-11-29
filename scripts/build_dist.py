@@ -47,7 +47,10 @@ def main() -> None:
     tuto = ROOT / "docs" / "tutoriel" / "Tutoriel_AAS.pdf"
     if tuto.exists():
         shutil.copy2(tuto, OUT / tuto.name)
-    shutil.copytree(ROOT / "exemples", OUT / "exemples")
+    # Seul l'exemple fictif part : les manuscrits réels (PDF) restent sur la machine
+    (OUT / "exemples").mkdir(exist_ok=True)
+    for f in (ROOT / "exemples").glob("*.txt"):
+        shutil.copy2(f, OUT / "exemples" / f.name)
 
     archive = DIST / f"AAS-{version}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:

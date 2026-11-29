@@ -24,4 +24,14 @@ build-backend = "hatchling.build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "ruff>=0.17.6",
 ]
+
+[tool.ruff]
+line-length = 125
+target-version = "py312"
+
+[tool.ruff.lint]
+# Erreurs, imports, modernisation, pièges courants (bugbear), simplifications
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "PLW1510"]
+ignore = ["E501", "E731", "SIM108", "SIM117"]  # SIM117 : imbrication idiomatique de compose() Textual
