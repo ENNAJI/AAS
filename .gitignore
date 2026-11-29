@@ -7,3 +7,7 @@ dist/
 .ruff_cache/
 # Manuscrits réels : jamais versionnés ni distribués
 exemples/*.pdf
+
+# Notes internes (restent en local)
+CLAUDE.md
+ETAT_AVANCEMENT.md

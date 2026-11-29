@@ -29,7 +29,9 @@ conversion intégrée ; PDF : Chrome, Chromium ou Edge). Touche `h` : retour à 
 
 1. **Connexion à l'IA** : Claude Code CLI, Codex CLI, API Anthropic, API OpenAI (ChatGPT) ou Ollama.
    La connexion est testée avant de continuer.
-2. **Choix de l'article** : PDF (texte), DOCX, DOC, ODT, RTF, TXT, MD ou HTML.
+2. **Choix de l'article** : PDF (texte), DOCX, DOC, ODT, RTF, TXT, MD ou HTML, ou un **DOI** / **identifiant arXiv**
+   saisi dans le champ du chemin (PDF en accès ouvert téléchargé via OpenAlex ou arXiv dans
+   `~/Documents/AAS/Téléchargements`). Les numéros de ligne des manuscrits soumis sont retirés à la lecture.
    - Onglet **Structure** : présence du titre, du résumé, de l'introduction, des méthodes, des résultats, de la
      discussion ou conclusion et des références, avec des extraits. Il signale aussi les appels de citation vers une
      référence absente de la liste et les références jamais appelées.
@@ -46,7 +48,7 @@ conversion intégrée ; PDF : Chrome, Chromium ou Edge). Touche `h` : retour à 
 | `04_comparaison_articles.md` | Comparaison problème / méthode / données / résultats avec chaque article, couverture des contributions, catégories D/P/C |
 | `05_originalite_positionnement.md` | Originalité de chaque contribution, état de l'art omis, affirmations excessives, anomalies O* |
 | `06_methodologie_reproductibilite.md` | Grille applicable (CONSORT, PRISMA…), échantillon, statistiques, validité, reproductibilité, éthique, anomalies M* |
-| `07_verification_references.md` | Contrôle Crossref de chaque référence (DOI, titre), références suspectes, autocitations, références manquantes, anomalies R* |
+| `07_verification_references.md` | Contrôle Crossref de chaque référence (DOI, titre, **rétractation** signalée par Retraction Watch), références suspectes, autocitations, références manquantes, anomalies R* |
 | `08_faiblesses_ameliorations.md` | Rapport de relecteur : points bloquants, anomalies consolidées, réécritures proposées, expériences complémentaires, questions aux auteurs |
 | `09_rapport_synthese.md` | Synthèse, tableau de bord, recommandation éditoriale (accepter / révision mineure / majeure / rejeter), limites |
 | `rapport_complet.{md,docx,html}`, `donnees.json`, `index.md` | Rapport global et données brutes |
@@ -111,18 +113,21 @@ aas tui ~/Documents/Articles     # sélecteur ouvert sur un autre dossier
 aas test                         # teste chaque IA
 aas -p claude-cli analyse article.pdf -s ia,openalex,arxiv -n 10   # sans interface
 aas analyse article.pdf -e structure,methodologie                  # seulement certaines étapes
+aas analyse 10.1371/journal.pone.0185809                           # article en accès ouvert par DOI (ou arXiv:1505.04597)
 aas config                       # crée/affiche ~/.config/aas/config.toml
 ```
 
 Raccourcis TUI : `Échap` retour/interruption, `o` ouvrir le dossier des rapports,
-`n` nouvelle analyse, `Ctrl+Q` quitter.
+`n` nouvelle analyse, `Ctrl+P` palette (dont le choix du thème, mémorisé), `Ctrl+Q` quitter.
 
 Clés d'API : variables d'environnement (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `S2_API_KEY`) ou section `[keys]`
 du fichier de configuration (créé en mode 600). Une clé venue de l'environnement n'est jamais écrite sur disque.
 
 ## Limites
 
-- PDF scannés : passer d'abord un OCR (`ocrmypdf`). Les PDF en deux colonnes peuvent mélanger l'ordre du texte.
+- PDF scannés : passer d'abord un OCR (`ocrmypdf`). Les PDF en deux colonnes d'éditeurs peuvent mélanger l'ordre du
+  texte (un PDF LaTeX en deux colonnes est lu correctement).
+- Import par DOI : seulement si un PDF en accès ouvert existe ; sinon le lien vers la page de l'article est indiqué.
 - Une référence non trouvée par Crossref n'est pas forcément fausse (livres, rapports, actes non indexés).
 - L'analyse aide les auteurs et les relecteurs mais ne remplace pas l'évaluation par les pairs.
 
@@ -139,7 +144,8 @@ chromium --headless=new --no-pdf-header-footer --print-to-pdf=docs/tutoriel/Tuto
 ## Tests
 
 ```bash
-uv run pytest
+uv run pytest                     # sans réseau : les sources sont simulées
+uv run ruff check src tests scripts
 ```
 
 ## Version portable (Windows, Linux, macOS)
