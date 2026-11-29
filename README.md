@@ -1,4 +1,4 @@
-<p align="right"><i>AAS (à la mémoire de ABI) - développé par ENNAJI Moh (Darkus)</i></p>
+<p align="right"><i>AAS (à la mémoire de ABI PApi Pappou) - développé par ENNAJI Moh </i></p>
 
 # AAS — Analyse d'Article Scientifique
 
