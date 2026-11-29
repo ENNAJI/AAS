@@ -314,10 +314,11 @@ def split_sections(text: str) -> dict[str, str]:
         if sub and parent_known:
             continue  # reste dans la rubrique parente reconnue (« 5.1 Data sources » sous « 5 Results »)
         name = next((n for n, pat in SECTIONS.items() if re.fullmatch(rf"{_NUM}({pat})[\s:.]*", s, re.I)), None)
-        top = re.match(r"^(\d+\.?|[IVX]+\.)\s+\S", s) and not sub
-        if top:
+        top = re.match(r"^(\d{1,2}\.?|[IVX]+\.)\s+\S", s) and not sub
+        in_refs = bool(marks) and marks[-1][1] == "references"
+        if top and not in_refs:  # dans la bibliographie, « 19. Brändle M, … » ou « 12256 PMID » ne sont pas des titres
             parent_known = name is not None
-            if name is None and re.match(r"^(\d+\.?|[IVX]+\.)\s+[A-ZÀ-Ý]", s) and len(s) < 70:
+            if name is None and re.match(r"^(\d{1,2}\.?|[IVX]+\.)\s+[A-ZÀ-Ý]", s) and len(s) < 70:
                 name = "autres"  # section de premier niveau non standard : isolée
         if name:
             marks.append((i, name, ""))
@@ -401,7 +402,7 @@ def strip_line_numbers(text: str) -> str:
             if not m:
                 continue
             n = int(m.group(2) if trailing else m.group(1))
-            if prev < n <= prev + 3 or (n == 1 and prev > 1):
+            if prev < n <= prev + 3 or (n == 1 and prev >= 1):  # reprise à 1 : nouvelle page (ou n° de page 1 en tête)
                 hits.append((i, m.group(1) if trailing else m.group(2)))
                 prev = n
         if filled >= 20 and len(hits) >= filled / 2:
@@ -409,6 +410,30 @@ def strip_line_numbers(text: str) -> str:
                 lines[i] = rest.rstrip()
             break
     return "\n".join(lines)
+
+
+# Bandeaux d'éditeur au-dessus du titre (« RESEARCH ARTICLE » chez PLOS, « Original Article », « Open Access »…)
+BANNER = re.compile(r"^(research|original|review|short|brief|technical|full|regular)?\s*(research\s+)?"
+                    r"(article|paper|communication|report|note|letter)s?$|^open access$|^(article|review|editorial)$", re.I)
+
+
+def first_line_title(text: str) -> str:
+    """Première ligne non vide hors bandeau ; une ligne suivante qui continue la phrase (minuscule) y est jointe."""
+    lines = [ln.strip().lstrip("#").strip() for ln in text.splitlines()[:40]]
+    lines = [ln for ln in lines if ln and not BANNER.match(ln)]
+    if not lines:
+        return ""
+    title = lines[0]
+    for nxt in lines[1:3]:  # titre sur deux ou trois lignes
+        if title.endswith((".", ":", "?", "!")) or len(title) > 200:
+            break
+        connector = re.search(r"\b(of|and|for|in|on|the|a|an|to|with|from|by|de|des|du|et|la|le|les|pour|sur|en)$", title, re.I)
+        lower = re.match(r"^[a-zà-ÿ]", nxt)  # « … over 27 years in » + « total flying insect biomass … »
+        short = len(title) >= 30 and len(nxt) < 80 and not re.search(r"[,\d@*†‡]|\band\b", nxt)  # pas une ligne d'auteurs
+        if not (connector or lower or short):
+            break
+        title += " " + nxt
+    return title if len(title) <= 250 else ""
 
 
 def load_document(path: str | Path) -> ArticleDocument:
@@ -425,8 +450,7 @@ def load_document(path: str | Path) -> ArticleDocument:
     inferred = False
     if not sections["titre"]:
         sections["titre"] = editorial_title(text)
-    if not sections["titre"]:  # repli : première ligne courte du document
-        first = next((ln.strip().lstrip("#").strip() for ln in text.splitlines() if ln.strip()), "")
-        if 0 < len(first) <= 250:
-            sections["titre"], inferred = first, True
+    if not sections["titre"]:  # repli : première ligne du document hors bandeau d'éditeur
+        sections["titre"] = first_line_title(text)
+        inferred = bool(sections["titre"])
     return ArticleDocument(path, text, pages, sections, split_references(sections["references"]), inferred)

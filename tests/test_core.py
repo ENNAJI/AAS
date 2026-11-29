@@ -415,3 +415,18 @@ def test_import_par_identifiant(monkeypatch, tmp_path):
     assert fetch_open_access("2401.12345", {}, tmp_path).name == "arXiv_2401.12345.pdf"
     with pytest.raises(ValueError, match="article payant"):
         fetch_open_access("10.1111/payant", {}, tmp_path)
+
+
+def test_bandeau_titre_et_bibliographie_plos():
+    from aas.documents import first_line_title
+    assert first_line_title("RESEARCH ARTICLE\nMore than 75 percent decline over 27 years in\n"
+                            "total flying insect biomass in protected areas\nCaspar A. Hallmann1*, Martin Sorg2") == \
+        "More than 75 percent decline over 27 years in total flying insect biomass in protected areas"
+    assert first_line_title("U-Net: Convolutional Networks for Biomedical\nImage Segmentation\n"
+                            "Olaf Ronneberger, Philipp Fischer, and Thomas Brox") == \
+        "U-Net: Convolutional Networks for Biomedical Image Segmentation"
+    # « 12256 PMID: … » (fin d'un DOI coupé) ne doit pas fermer la bibliographie comme un titre de section
+    refs = "\n".join(["References", "1. Fox R. Moths. J Appl Ecol. 2014. https://doi.org/10.1111/1365-2664.",
+                      "12256 PMID: 25954052", "2. Brandle M. Plant diversity. 2001.", "3. Benton TG. Birds. 2003."])
+    sections = split_sections("Title of the paper\n\n1. Introduction\nText [1-3].\n\n" + refs)
+    assert len(split_references(sections["references"])) == 3
