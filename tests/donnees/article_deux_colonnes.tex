@@ -1,0 +1,30 @@
+% AAS (à la mémoire de ABI) - développé par ENNAJI Moh (Darkus)
+% Article fictif en deux colonnes (pdflatex article_deux_colonnes.tex) pour test_pdf_deux_colonnes
+\documentclass[twocolumn,10pt]{article}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage[T1]{fontenc}
+\pagestyle{empty}
+\title{Lightweight Crack Detection for Drone Inspection}
+\author{A. Author and B. Author}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+We propose a lightweight network for crack detection on bridge decks from drone images.
+\end{abstract}
+\noindent\textbf{Keywords:} crack detection, UAV, segmentation
+\section{Introduction}
+Bridge inspection is costly and dangerous. Drones offer a cheaper alternative for visual surveys of large structures. Deep networks such as U-Net [1] reach high accuracy but are heavy for embedded hardware. Recent work [2] reduces the cost with depthwise convolutions. We extend this idea with a pruned encoder. Sentence number 0 describes the method in detail and adds context. Sentence number 1 describes the method in detail and adds context. Sentence number 2 describes the method in detail and adds context. Sentence number 3 describes the method in detail and adds context. Sentence number 4 describes the method in detail and adds context. Sentence number 5 describes the method in detail and adds context. Sentence number 6 describes the method in detail and adds context. Sentence number 7 describes the method in detail and adds context. Sentence number 8 describes the method in detail and adds context. Sentence number 9 describes the method in detail and adds context. Sentence number 10 describes the method in detail and adds context. Sentence number 11 describes the method in detail and adds context. Sentence number 12 describes the method in detail and adds context. Sentence number 13 describes the method in detail and adds context. Sentence number 14 describes the method in detail and adds context. Sentence number 15 describes the method in detail and adds context. Sentence number 16 describes the method in detail and adds context. Sentence number 17 describes the method in detail and adds context. Sentence number 18 describes the method in detail and adds context. Sentence number 19 describes the method in detail and adds context. Sentence number 20 describes the method in detail and adds context. Sentence number 21 describes the method in detail and adds context. Sentence number 22 describes the method in detail and adds context. Sentence number 23 describes the method in detail and adds context. Sentence number 24 describes the method in detail and adds context. Sentence number 25 describes the method in detail and adds context. Sentence number 26 describes the method in detail and adds context. Sentence number 27 describes the method in detail and adds context. Sentence number 28 describes the method in detail and adds context. Sentence number 29 describes the method in detail and adds context. Sentence number 30 describes the method in detail and adds context. Sentence number 31 describes the method in detail and adds context. Sentence number 32 describes the method in detail and adds context. Sentence number 33 describes the method in detail and adds context. Sentence number 34 describes the method in detail and adds context. Sentence number 35 describes the method in detail and adds context. Sentence number 36 describes the method in detail and adds context. Sentence number 37 describes the method in detail and adds context. Sentence number 38 describes the method in detail and adds context. Sentence number 39 describes the method in detail and adds context.
+\section{Methods}
+The dataset contains 4,200 images acquired at 30 m altitude. Images were split into training, validation and test sets by bridge, not at random, to avoid leakage. The network uses a MobileNet encoder and a light decoder trained for 80 epochs with Adam.
+\section{Results}
+The model reaches an F1 score of 0.87 on the test set at 25 frames per second on a Jetson Nano. Table 1 compares it with the baseline [1].
+\section{Discussion}
+The pruned encoder loses little accuracy. Limits include night images and wet surfaces, which were absent from the dataset and should be studied in future work.
+\section{Conclusion}
+A lightweight crack detector suited to on-board processing is presented and evaluated on real bridges.
+\begin{thebibliography}{9}
+\bibitem{a} O. Ronneberger, U-Net: convolutional networks for biomedical image segmentation, MICCAI, 2015.
+\bibitem{b} A. Howard, MobileNets: efficient convolutional neural networks, arXiv:1704.04861, 2017.
+\end{thebibliography}
+\end{document}

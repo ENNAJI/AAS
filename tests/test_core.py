@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from aas.documents import load_document, split_references, split_sections
+from aas.documents import load_document, split_references, split_sections, strip_line_numbers
 from aas.jsonutil import extract_json, strip_json
 from aas.pipeline import STEP_IDS, Analysis, Options
 from aas.providers import Provider
@@ -286,3 +286,31 @@ def test_page_de_garde_et_sous_sections():
     assert s["resume"] == "Short abstract of the paper."  # première occurrence, arrêtée au pied de page
     assert s["methodes"] == "Le modèle." and "Données utilisées." in s["resultats"]
     assert s["mots_cles"].startswith("carbon")
+
+
+def test_pdf_deux_colonnes():
+    d = load_document(Path(__file__).parent / "donnees" / "article_deux_colonnes.pdf")
+    s = d.stats()
+    assert d.title == "Lightweight Crack Detection for Drone Inspection"
+    assert all(s["elements_principaux"].values())
+    assert s["nb_references"] == 2
+    assert d.keywords == ["crack detection", "UAV", "segmentation"]  # collés au résumé, avec césure
+    assert "Keywords" not in d.abstract
+    # ordre de lecture : la colonne de gauche se termine avant que « 2 Methods » commence
+    assert d.text.index("Sentence number 39") < d.text.index("2 Methods")
+
+
+def test_numeros_de_ligne_manuscrit(tmp_path):
+    corps = ["Title of a submitted manuscript", "", "Abstract :", "We study cracks.", "1. Introduction",
+             "Cracks matter since 2015", "2. Methods", "We used 30 drones.", "3. Results", "F1 is 0.87.",
+             "4. Discussion", "Limits exist.", "References", "[1] A. Author, Title, 2015.", "[2] B. Author, Other, 2019."]
+    corps = corps * 2  # au moins 20 lignes non vides
+    fin = "\n".join(f"{ln} {i + 1}" for i, ln in enumerate(corps))  # marge Word : numéro en fin de ligne
+    debut = "\n".join(f"{i + 1} {ln}" for i, ln in enumerate(corps))  # LaTeX lineno : numéro en début
+    assert strip_line_numbers(fin).split("\n") == [ln.rstrip() for ln in corps]
+    assert strip_line_numbers(debut).split("\n") == corps
+    assert strip_line_numbers("\n".join(corps)) == "\n".join(corps)  # rien à retirer : « 2015 », « 2019 » restent
+    f = tmp_path / "manuscrit.txt"
+    f.write_text(fin, encoding="utf-8")
+    s = load_document(f).stats()
+    assert s["elements_principaux"]["introduction"] and s["nb_references"] == 2

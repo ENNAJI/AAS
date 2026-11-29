@@ -100,6 +100,7 @@ class ArticleDocument:
     @property
     def keywords(self) -> list[str]:
         raw = self.sections.get("mots_cles", "").strip().split("\n\n")[0]
+        raw = re.sub(r"(\w)-\n(\w)", r"\1\2", raw)  # césure de fin de ligne (« crack de-\ntection »)
         return [k.strip(" .") for k in re.split(r"[;,·•\n]", raw) if 1 < len(k.strip(" .")) < 60][:15]
 
     @property
@@ -332,6 +333,10 @@ def split_sections(text: str) -> dict[str, str]:
         if name in FIRST_ONLY and out[name]:
             continue
         out[name] = (out[name] + "\n" + body).strip()
+    if not out["mots_cles"]:  # « … drone images. Keywords: crack, UAV » : mots-clés collés à la fin du résumé
+        m = re.search(r"(?:^|(?<=[.\s]))(?:key ?words|mots[- ]cl(?:é|e)s|index terms)\s*[—–:.\-]+\s*", out["resume"], re.I)
+        if m:
+            out["resume"], out["mots_cles"] = out["resume"][:m.start()].strip(), out["resume"][m.end():].strip()
     words = out["resume"].split()
     if len(words) > MAX_ABSTRACT_WORDS:  # rubrique suivante non reconnue : le résumé déborderait sur le texte
         out["resume"] = " ".join(words[:MAX_ABSTRACT_WORDS]) + " […]"
@@ -380,6 +385,32 @@ def split_references(block: str) -> list[str]:
     return refs
 
 
+def strip_line_numbers(text: str) -> str:
+    """Retire la numérotation des lignes d'un manuscrit soumis (marge Word / LaTeX lineno), en fin ou en début de ligne.
+
+    Un nombre n'est retiré que s'il suit la séquence (précédent + 1 à + 3, ou reprise à 1 sur une nouvelle page)
+    et seulement si la séquence couvre au moins la moitié des lignes non vides : une année ou une page isolée reste.
+    """
+    lines = text.split("\n")
+    filled = sum(1 for ln in lines if ln.strip())
+    for pat in (re.compile(r"^(.*?)\s*(?<!\S)(\d{1,5})\s*$"), re.compile(r"^\s*(\d{1,5})(?!\S)\s?(.*)$")):
+        trailing = pat.pattern.startswith("^(.*?)")
+        hits, prev = [], 0
+        for i, ln in enumerate(lines):
+            m = pat.match(ln)
+            if not m:
+                continue
+            n = int(m.group(2) if trailing else m.group(1))
+            if prev < n <= prev + 3 or (n == 1 and prev > 1):
+                hits.append((i, m.group(1) if trailing else m.group(2)))
+                prev = n
+        if filled >= 20 and len(hits) >= filled / 2:
+            for i, rest in hits:
+                lines[i] = rest.rstrip()
+            break
+    return "\n".join(lines)
+
+
 def load_document(path: str | Path) -> ArticleDocument:
     path = Path(path).expanduser()
     ext = path.suffix.lower()
@@ -387,6 +418,7 @@ def load_document(path: str | Path) -> ArticleDocument:
         raise ValueError(f"format non pris en charge : {ext} (accepté : {', '.join(sorted(SUPPORTED))})")
     text, pages = read_text(path)
     text = text.replace("\ufeff", "")  # BOM laissé par certaines conversions (LibreOffice, Bloc-notes)
+    text = strip_line_numbers(text)
     if not text.strip():
         raise ValueError("aucun texte extrait (PDF scanné ? passer d'abord un OCR, ex. ocrmypdf)")
     sections = split_sections(text)
