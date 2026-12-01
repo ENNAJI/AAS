@@ -1,0 +1,26 @@
+# AAS (à la mémoire de ABI) - développé par ENNAJI Moh (Darkus)
+# Étiquette vX.Y.Z poussée : tests, construction de la version portable et release avec le zip.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run pytest -q
+      - name: Version de l'étiquette = version du paquet
+        run: test "v$(uv run python -c 'import aas; print(aas.__version__)')" = "${GITHUB_REF_NAME}"
+      - run: uv run python scripts/build_dist.py dist/partage
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            && gh release upload "$GITHUB_REF_NAME" dist/partage/AAS-*.zip --clobber \
+            || gh release create "$GITHUB_REF_NAME" dist/partage/AAS-*.zip --title "AAS ${GITHUB_REF_NAME#v}" --generate-notes

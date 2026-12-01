@@ -544,3 +544,120 @@ def test_banc_essai_notation(tmp_path):
     res = banc.noter(tmp_path)
     trouvees = {d["anomalie"] for d in res["detail"] if d["retrouvee"]}
     assert trouvees == {"hors_liste", "jamais_citee", "fuite", "limites"} and res["total"] == 8
+
+
+# --- fournisseurs CLI : sorties simulées (aucun appel réel à Claude ou Codex) --------------------
+
+def _fake_exec(monkeypatch, stdout="", returncode=0, stderr="", ecrire=None):
+    """Remplace l'exécution des CLI ; mémorise la commande, l'entrée et les fichiers passés."""
+    import subprocess
+
+    from aas import providers
+    vu = {}
+
+    def exec_(cmd, stdin, files=None, timeout=0):
+        vu.update(cmd=cmd, stdin=stdin, files=files or {})
+        if ecrire:  # Codex écrit sa réponse dans le fichier donné par -o
+            Path(cmd[cmd.index("-o") + 1]).write_text(ecrire, encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, returncode, stdout, stderr)
+
+    monkeypatch.setattr(providers, "_exec", exec_)
+    return vu
+
+
+def test_claude_cli_sorties(monkeypatch):
+    import pytest
+
+    from aas.providers import ClaudeCLI, ProviderError, QuotaError
+    vu = _fake_exec(monkeypatch, json.dumps({"is_error": False, "result": "Réponse"}))
+    ia = ClaudeCLI("", {})
+    assert ia.complete("Invite", "Système") == "Réponse"
+    cmd = vu["cmd"]
+    assert cmd[cmd.index("--tools") + 1] == "" and vu["files"] == {"system.md": "Système"} and vu["stdin"] == "Invite"
+    ia.complete("Invite", web=True)
+    assert vu["cmd"][vu["cmd"].index("--tools") + 1] == "WebSearch,WebFetch"  # web : recherche seulement, aucun outil local
+
+    _fake_exec(monkeypatch, json.dumps({"is_error": True, "result": "Claude AI usage limit reached|1764000000"}))
+    with pytest.raises(QuotaError):
+        ia.complete("x")
+    _fake_exec(monkeypatch, json.dumps({"type": "result", "result": "API Error: 529 overloaded"}), returncode=1)
+    with pytest.raises(ProviderError, match="overloaded") as err:
+        ia.complete("x")
+    assert not isinstance(err.value, QuotaError)
+    _fake_exec(monkeypatch, "pas du JSON")
+    with pytest.raises(ProviderError, match="illisible"):
+        ia.complete("x")
+
+
+def test_codex_cli_sorties(monkeypatch):
+    import pytest
+
+    from aas.providers import CodexCLI, QuotaError
+    vu = _fake_exec(monkeypatch, ecrire="Réponse Codex")
+    ia = CodexCLI("", {})
+    assert ia.complete("Invite", "Système") == "Réponse Codex"
+    assert "--sandbox" in vu["cmd"] and vu["cmd"][vu["cmd"].index("--sandbox") + 1] == "read-only"
+    assert vu["stdin"].startswith("Système") and "--search" not in vu["cmd"]
+    ia.complete("Invite", web=True)
+    assert "--search" in vu["cmd"]
+    _fake_exec(monkeypatch, returncode=1, stderr="ERROR: You've hit your usage limit. Try again in 3 days.")
+    with pytest.raises(QuotaError):
+        ia.complete("x")
+
+
+# --- interface texte : pilote Textual (configuration temporaire, sans catalogue ni IA réelle) ----
+
+def _app_tui(monkeypatch, tmp_path):
+    from aas import config, tui
+    cfg_path = tmp_path / "config.toml"
+    monkeypatch.setattr(tui, "load_config", lambda: config.load_config(cfg_path))
+    monkeypatch.setattr(tui, "save_config", lambda cfg: config.save_config(cfg, cfg_path))
+    monkeypatch.setattr(tui.AasApp, "load_catalogue", lambda self: None)  # pas de téléchargement OpenAlex
+    app = tui.AasApp("claude-cli", tmp_path)
+    app.cfg["exercices_dir"] = str(tmp_path / "Exercices")
+    return app
+
+
+async def _attendre(pilot, condition, secondes=10.0):
+    for _ in range(int(secondes / 0.1)):
+        if condition():
+            return
+        await pilot.pause(0.1)
+    raise AssertionError("délai dépassé dans la TUI")
+
+
+def test_tui_article_et_diagnostic(monkeypatch, tmp_path):
+    import asyncio
+
+    from textual.widgets import Button, Input, Static
+
+    from aas.tui import DocumentScreen, HistoryScreen, ResultsScreen, RunScreen
+    app = _app_tui(monkeypatch, tmp_path)
+
+    async def scenario():
+        async with app.run_test(size=(160, 50)) as pilot:
+            await pilot.pause(0.3)
+            assert isinstance(app.screen, HistoryScreen)
+            app.provider = FakeProvider()
+            app.push_screen(DocumentScreen())
+            await pilot.pause(0.3)
+            doc = app.screen
+            inp = doc.query_one("#path", Input)
+            inp.value = str(EXEMPLE)
+            inp.focus()
+            await pilot.press("enter")
+            await _attendre(pilot, lambda: "Rubriques reconnues" in str(doc.query_one("#preview", Static).render()))
+            apercu = str(doc.query_one("#preview", Static).render())
+            assert "État de l'art" in apercu and "[9]" in apercu  # libellés français, appel hors liste signalé
+            assert app.exercise and (app.exercise.path / "Structure" / "Structure.md").exists()
+
+            doc.query_one("#quick", Button).press()  # diagnostic rapide : structure, méthodologie, améliorations
+            await _attendre(pilot, lambda: isinstance(app.screen, RunScreen))
+            run = app.screen
+            await _attendre(pilot, lambda: not run.query_one("#results", Button).disabled)
+            run.query_one("#results", Button).press()
+            await _attendre(pilot, lambda: isinstance(app.screen, ResultsScreen))
+            return sorted(p.name for p in app.exercise.dir("Analyse").glob("0*.md"))
+
+    docs = asyncio.run(scenario())
+    assert docs == ["01_analyse_structure.md", "06_methodologie_reproductibilite.md", "08_faiblesses_ameliorations.md"]

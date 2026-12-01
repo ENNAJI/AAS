@@ -1,0 +1,19 @@
+# AAS (à la mémoire de ABI) - développé par ENNAJI Moh (Darkus)
+# Tests et lint à chaque envoi : aucun appel à une IA ni au réseau (sources simulées).
+name: Tests
+on:
+  push:
+  pull_request:
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: uv run ruff check src tests scripts
+      - run: uv run pytest -q
