@@ -17,12 +17,12 @@ from textual.widgets import Button, Input, OptionList, RadioSet, Select, Static,
 
 import aas.exercises
 import aas.journals
-import aas.tui
+import aas.tui.analyse
 from aas.config import CONFIG_PATH
 from aas.providers import AnthropicAPI, ClaudeCLI, CodexCLI, Ollama, OpenAIAPI, Provider, Status
 from aas.tui import AasApp, DocumentScreen, HistoryScreen, ResultsScreen, RunScreen
 
-aas.tui.output_dir = lambda cfg: Path("~/Documents/AAS")  # chemin affiché tel que l'utilisateur le verra
+aas.tui.analyse.output_dir = lambda cfg: Path("~/Documents/AAS")  # chemin affiché tel que l'utilisateur le verra
 aas.exercises.root_dir = lambda cfg: Path("Exercices")  # chemins relatifs : aucun chemin personnel affiché
 aas.journals.update = lambda cfg, old, log: (log("mise à jour reportée : budget OpenAlex du jour insuffisant"), None)[1]
 
