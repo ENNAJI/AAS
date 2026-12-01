@@ -64,7 +64,8 @@ def _merge(base: dict, extra: dict) -> dict:
     return base
 
 
-def load_config(path: Path = CONFIG_PATH) -> dict:
+def load_config(path: Path | None = None) -> dict:
+    path = path or CONFIG_PATH  # lu à l'appel : les tests peuvent rediriger CONFIG_PATH
     cfg = copy.deepcopy(DEFAULTS)
     if path.exists():
         with path.open("rb") as f:
@@ -87,8 +88,9 @@ def _toml_value(v) -> str:
     return f'"{s}"'
 
 
-def save_config(cfg: dict, path: Path = CONFIG_PATH) -> None:
+def save_config(cfg: dict, path: Path | None = None) -> None:
     """Écrit la config (tables d'un seul niveau, suffisant pour AAS)."""
+    path = path or CONFIG_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     cfg = copy.deepcopy(cfg)
     for name, env in ENV_KEYS.items():  # une clé venue de l'environnement n'est pas recopiée sur disque

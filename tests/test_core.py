@@ -609,9 +609,7 @@ def test_codex_cli_sorties(monkeypatch):
 
 def _app_tui(monkeypatch, tmp_path):
     from aas import config, tui
-    cfg_path = tmp_path / "config.toml"
-    monkeypatch.setattr(tui, "load_config", lambda: config.load_config(cfg_path))
-    monkeypatch.setattr(tui, "save_config", lambda cfg: config.save_config(cfg, cfg_path))
+    monkeypatch.setattr(config, "CONFIG_PATH", tmp_path / "config.toml")
     monkeypatch.setattr(tui.AasApp, "load_catalogue", lambda self: None)  # pas de téléchargement OpenAlex
     app = tui.AasApp("claude-cli", tmp_path)
     app.cfg["exercices_dir"] = str(tmp_path / "Exercices")
