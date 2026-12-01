@@ -11,3 +11,4 @@ exemples/*.pdf
 # Notes internes (restent en local)
 CLAUDE.md
 ETAT_AVANCEMENT.md
+.coverage
