@@ -473,3 +473,34 @@ def test_article_en_tete_et_cache(tmp_path, monkeypatch):
     assert api.complete(Analysis.with_article("ARTICLE", "CONSIGNES")) == "ok"
     bloc = sent["messages"][0]["content"]
     assert bloc[0]["cache_control"] == {"type": "ephemeral"} and "ARTICLE" in bloc[0]["text"] and bloc[1]["text"] == "CONSIGNES"
+
+
+def test_reviewers_en_parallele(tmp_path):
+    import threading
+    import time
+
+    from aas.review import ReviewConfig
+
+    class Lent(FakeProvider):
+        def __init__(self):
+            super().__init__()
+            self.actifs = self.max_actifs = 0
+            self.verrou = threading.Lock()
+
+        def complete(self, prompt, system="", web=False):
+            if "rapport du reviewer" not in prompt:
+                return super().complete(prompt, system, web)
+            with self.verrou:
+                self.actifs += 1
+                self.max_actifs = max(self.max_actifs, self.actifs)
+            time.sleep(0.2)
+            with self.verrou:
+                self.actifs -= 1
+            return super().complete(prompt, system, web)
+
+    ia = Lent()
+    opts = Options(sources=[], steps=["review"], review=ReviewConfig(reviewers=4), export=False)
+    out = Analysis(load_document(EXEMPLE), ia, {"parallele": 2}, opts, tmp_path).run()
+    assert ia.max_actifs == 2  # deux reviewers à la fois, pas plus
+    md = (out / "12_review_simulee.md").read_text(encoding="utf-8")
+    assert [md.index(f"## Reviewer {n}") for n in (1, 2, 3, 4)] == sorted(md.index(f"## Reviewer {n}") for n in (1, 2, 3, 4))

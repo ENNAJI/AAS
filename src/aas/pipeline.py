@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -394,27 +395,35 @@ class Analysis:
         prompt = gen.get("prompt") or f"Tu es reviewer pour cette revue.\n{review.MISSION}\nSévérité : {sev}"
         grille = gen.get("grille") or review.GRILLE_DEFAUT
         focus = {int(f.get("reviewer", 0) or 0): f.get("focus", "") for f in gen.get("focus") or [] if isinstance(f, dict)}
-        reports, data = [], []
         profils = review.profiles_for(c)
-        for n, prof in enumerate(profils, 1):
-            if self.cancelled:
-                break
+        grille_txt = "\n".join(f"- {g['critere']} ({g['libelle']}, poids {g['poids']:g}) : {g.get('attentes', '')}"
+                               for g in grille)
+
+        def reviewer(n: int, prof: str) -> tuple[str, dict] | None:
+            if self.cancelled:  # interruption : les reviewers pas encore commencés ne partent pas
+                return None
             self.emit("log", "review", f"Reviewer {n}/{len(profils)} : {review.PROFILS[prof][0]}")
             rep = self.ask(self.with_article(self.text, review.REVIEWER.format(
                 n=n, total=len(profils), prompt=prompt, profil=review.PROFILS[prof][1],
                 focus=focus.get(n) or review.PROFILS[prof][1], aveugle=review.AVEUGLE if c.evaluation == "double" else "",
-                contexte=ctx, grille="\n".join(f"- {g['critere']} ({g['libelle']}, poids {g['poids']:g}) : "
-                                               f"{g.get('attentes', '')}" for g in grille),
-                fiche=self._fiche(),
+                contexte=ctx, grille=grille_txt, fiche=self._fiche(),
                 notes=", ".join(f'"{g["critere"]}": 0' for g in grille))))
             js = extract_json(rep)
             js = js if isinstance(js, dict) else {}
             notes = {review_key(k): v for k, v in (js.get("notes") or {}).items() if isinstance(v, (int, float))}
-            data.append({**js, "notes": notes, "reviewer": n, "profil": prof, "profil_libelle": review.PROFILS[prof][0],
-                         "note_ponderee": review.weighted(notes, grille)})
-            reports.append(f"## Reviewer {n} — {review.PROFILS[prof][0]}\n\n{strip_json(rep)}")
             self.emit("advance", "review", f"Rapport du reviewer {n} reçu"
                       f"{' : ' + str(js.get('recommandation')) if js.get('recommandation') else ''}")
+            return (f"## Reviewer {n} — {review.PROFILS[prof][0]}\n\n{strip_json(rep)}",
+                    {**js, "notes": notes, "reviewer": n, "profil": prof, "profil_libelle": review.PROFILS[prof][0],
+                     "note_ponderee": review.weighted(notes, grille)})
+
+        # Reviewers en parallèle (réglage « parallele », 2 par défaut) : le texte de l'article, déjà envoyé à
+        # l'étape contexte, est relu depuis le cache de l'IA ; les rapports gardent l'ordre des reviewers.
+        workers = max(1, min(int(self.cfg.get("parallele", 2) or 1), len(profils)))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(reviewer, n, prof) for n, prof in enumerate(profils, 1)]
+            results = [r for r in (f.result() for f in futures) if r]  # une erreur (quota…) remonte comme avant
+        reports, data = [r for r, _ in results], [d for _, d in results]
         self.emit("log", "review", "Décision de l'éditeur…")
         scores = ", ".join(f"reviewer {d['reviewer']} : {d['note_ponderee']}" for d in data) or "—"
         rep = self.ask(review.EDITEUR.format(
