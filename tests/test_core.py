@@ -629,7 +629,7 @@ async def _attendre(pilot, condition, secondes=10.0):
 def test_tui_article_et_diagnostic(monkeypatch, tmp_path):
     import asyncio
 
-    from textual.widgets import Button, Input, Static
+    from textual.widgets import Button, Input, Markdown
 
     from aas.tui import DocumentScreen, HistoryScreen, ResultsScreen, RunScreen
     app = _app_tui(monkeypatch, tmp_path)
@@ -646,15 +646,18 @@ def test_tui_article_et_diagnostic(monkeypatch, tmp_path):
             inp.value = str(EXEMPLE)
             inp.focus()
             await pilot.press("enter")
-            await _attendre(pilot, lambda: "Rubriques reconnues" in str(doc.query_one("#preview", Static).render()))
-            apercu = str(doc.query_one("#preview", Static).render())
-            assert "État de l'art" in apercu and "[9]" in apercu  # libellés français, appel hors liste signalé
+            await _attendre(pilot, lambda: "Rubriques reconnues" in getattr(doc, "structure_text", ""))
+            assert "État de l'art" in doc.structure_text and "[9]" in doc.structure_text  # libellés, appel hors liste
+            assert not doc.query_one("#left").display  # sélecteur replié une fois l'article chargé
+            await pilot.press("ctrl+o")
+            assert doc.query_one("#left").display
             assert app.exercise and (app.exercise.path / "Structure" / "Structure.md").exists()
 
             doc.query_one("#quick", Button).press()  # diagnostic rapide : structure, méthodologie, améliorations
             await _attendre(pilot, lambda: isinstance(app.screen, RunScreen))
             run = app.screen
             await _attendre(pilot, lambda: not run.query_one("#results", Button).disabled)
+            assert "Faiblesses" in run.query_one("#live", Markdown)._markdown  # aperçu du dernier document
             run.query_one("#results", Button).press()
             await _attendre(pilot, lambda: isinstance(app.screen, ResultsScreen))
             return sorted(p.name for p in app.exercise.dir("Analyse").glob("0*.md"))

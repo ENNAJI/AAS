@@ -11,7 +11,11 @@ import time
 from collections.abc import Iterable
 from pathlib import Path
 
+from rich import box
+from rich.console import Group
 from rich.markup import escape
+from rich.table import Table
+from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -63,8 +67,10 @@ def bilan_rich(rv: dict, folder: str) -> str:
              f"Note globale pondérée        {bar(b.get('note_globale'), 5)}",
              f"Probabilité d'acceptation    {bar(b.get('probabilite_acceptation'), 100)}",
              f"Rejet direct (desk reject)   {bar(b.get('desk_reject'), 100, good=False)}", "", "[b]Notes par critère[/b]"]
-    lines += [f"{escape(str(c.get('libelle'))[:28]):<29}{bar(c.get('note'), 5)}  [dim]poids {c.get('poids'):g}[/]"
-              for c in b.get("notes_criteres") or []]
+    crit = b.get("notes_criteres") or []
+    w = min(45, max([len(str(c.get("libelle"))) for c in crit] + [28])) + 1  # colonne à la largeur du plus long libellé
+    lines += [f"{escape(str(c.get('libelle'))[:w - 1]):<{w}}{bar(c.get('note'), 5)}  [dim]poids {c.get('poids'):g}[/]"
+              for c in crit]
     lines += ["", "[b]Reviewers[/b]"]
     lines += [f"{r.get('reviewer')}. {escape(str(r.get('profil')))} : {escape(str(r.get('recommandation') or '—'))} — "
               f"note {r.get('note') or '—'}/5, {r.get('majeures')} majeure(s), {r.get('mineures')} mineure(s)"
@@ -206,7 +212,8 @@ class ArticleTree(DirectoryTree):
 class DocumentScreen(Screen):
     """Étape 1 : choisir l'article et les options d'analyse."""
 
-    BINDINGS = [Binding("escape", "app.pop_screen", "Retour"), Binding("h", "history", "Historique")]
+    BINDINGS = [Binding("escape", "app.pop_screen", "Retour"), Binding("h", "history", "Historique"),
+                Binding("ctrl+o", "toggle_files", "Ouvrir un article")]
 
     def action_history(self) -> None:
         self.save_state()
@@ -748,18 +755,24 @@ class DocumentScreen(Screen):
         self.refresh_exercise()
         content.language = "markdown" if path.suffix.lower() == ".md" else None
         s = doc.stats()
-        lines = [f"[b]{s['fichier']}[/b] — {str(s['pages']) + ' page(s), ' if s['pages'] else ''}{s['mots']} mots", "",
-                 "[b]Éléments principaux de l'article (IMRaD)[/b]"]
+        table = Table(box=box.SIMPLE_HEAD, expand=True, show_edge=False, pad_edge=False)
+        table.add_column("Élément (IMRaD)", style="bold", no_wrap=True)
+        table.add_column("État", justify="center", no_wrap=True)
+        table.add_column("Mots", justify="right", no_wrap=True)
+        table.add_column("Remarque et extrait", ratio=1)
         missing = []
         for e in doc.elements().values():
+            extrait = " ".join(e["extrait"].split())[:180] + ("…" if e["mots"] > 35 else "")
             if e["present"]:
-                lines.append(f"[green]✔ {e['libelle']}[/] ({e['mots']} mots){' — ' + e['note'] if e['note'] else ''}")
-                extrait = escape(" ".join(e["extrait"].split())[:220])
-                lines.append(f"   [dim]{extrait}{'…' if e['mots'] > 35 else ''}[/]")
+                table.add_row(e["libelle"], "[green]✔[/]", str(e["mots"]),
+                              Text.assemble((e["note"] + "\n" if e["note"] else "", "italic"), (extrait, "dim")))
             else:
                 missing.append(e["libelle"])
-                lines.append(f"[red]✖ {e['libelle']} : non détecté[/]")
-        lines.append("")
+                table.add_row(e["libelle"], "[red]✖[/]", "—", Text("non détecté", style="red"))
+        head = Text.from_markup(f"[b]{escape(s['fichier'])}[/b] — {str(s['pages']) + ' page(s), ' if s['pages'] else ''}"
+                                f"{s['mots']} mots · {len(doc.elements()) - len(missing)}/{len(doc.elements())} "
+                                "éléments principaux présents")
+        lines = [""]
         if missing:
             lines.append(f"[b yellow]Écart à la structure IMRaD :[/] élément(s) non détecté(s) : {', '.join(missing)}. "
                          "Vérifier l'onglet Contenu (titres de rubriques non standard ? article de synthèse ?).")
@@ -775,8 +788,17 @@ class DocumentScreen(Screen):
             lines.append(f"[red]Appels vers des références absentes de la liste : {cit['appels_hors_liste']}[/]")
         if cit["references_jamais_citees"]:
             lines.append(f"[yellow]Références jamais appelées dans le texte : {cit['references_jamais_citees']}[/]")
-        preview.update("\n".join(lines))
+        self.structure_text = "\n".join([head.plain] + [ln for ln in lines if ln])  # version texte (tests, export)
+        preview.update(Group(head, table, Text.from_markup("\n".join(lines))))
+        self.query_one("#left").display = False  # article chargé : les onglets prennent toute la largeur
+        self.notify("Ctrl+O : choisir un autre article", timeout=4)
         self.query_one(TabbedContent).active = "tab-structure"
+
+    def action_toggle_files(self) -> None:
+        left = self.query_one("#left")
+        left.display = not left.display
+        if left.display:
+            self.query_one("#path", Input).focus()
 
     @on(DirectoryTree.FileSelected)
     def _file(self, event: DirectoryTree.FileSelected) -> None:
@@ -865,8 +887,19 @@ class RunScreen(Screen):
                         yield Static(f"{ICONS['wait']} {title}", id=f"s-{sid}")
                 yield ProgressBar(total=sum(self.units.values()), show_eta=False, id="progress")
                 yield Button("Voir les documents ▶", id="results", variant="primary", disabled=True)
-            yield RichLog(markup=True, wrap=True, id="log")
+            with Vertical(id="run-right"):
+                yield RichLog(markup=True, wrap=True, id="log")
+                yield Label("[b]Dernier document produit[/b] [dim](aperçu en direct)[/]", id="live-title")
+                with VerticalScroll(id="live-box"):
+                    yield Markdown("[dim]Le premier document s'affichera ici dès qu'il sera produit.[/]", id="live")
         yield Footer()
+
+    def show_live(self, message: str) -> None:
+        """Affiche le document que l'étape vient de produire (chemin en tête du message « done »)."""
+        path = Path(message.split(" (repris")[0])
+        if path.suffix == ".md" and path.exists():
+            self.query_one("#live", Markdown).update(path.read_text(encoding="utf-8")[:30_000])
+            self.query_one("#live-box").scroll_home(animate=False)
 
     def on_mount(self) -> None:
         self.analysis = Analysis(self.doc, self.app.provider, self.app.cfg, self.opts,
@@ -915,6 +948,8 @@ class RunScreen(Screen):
             self._advance(e.step)
             log.write(f"[green]✔ {Path(e.message).name}[/]{elapsed}" if e.kind == "done"
                       else f"[red]✖ {self._title(e.step)} : {e.message}[/]")
+            if e.kind == "done":
+                self.show_live(e.message)
         elif e.kind == "advance":  # un appel terminé à l'intérieur d'une étape (review : un reviewer)
             self._advance(e.step, 1)
             log.write(f"  [green]✔[/] {e.message}")
@@ -1088,7 +1123,7 @@ class AasApp(App):
     .buttons { height: auto; }
     .buttons Button { margin-right: 2; }
     #left { width: 45%; padding: 0 1; }
-    #tabs { width: 55%; }
+    #tabs { width: 1fr; }
     #right { padding: 0 1; }
     #content { height: 1fr; }
     #right > Label, #review > Label { margin-top: 1; text-style: bold; }
@@ -1108,7 +1143,9 @@ class AasApp(App):
     #preview { border: round $accent; padding: 0 1; height: auto; }
     #steps { width: 45; padding: 1; }
     #steps Static { margin-bottom: 1; }
-    #log { border: round $accent; }
+    #log { border: round $accent; height: 1fr; }
+    #live-box { border: round $primary; height: 1fr; padding: 0 1; }
+    #live-title { margin-top: 1; }
     #files { width: 36; }
     #viewer { padding: 0 2; }
     SelectionList { height: auto; max-height: 12; width: 100%; }
