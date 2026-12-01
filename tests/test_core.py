@@ -530,3 +530,17 @@ def test_reprise_analyse_interrompue(tmp_path):
     assert (out / "06_methodologie_reproductibilite.md").exists() and (out / "09_rapport_synthese.md").exists()
     data = json.loads((out / "donnees.json").read_text(encoding="utf-8"))
     assert data["donnees"]["contribution"] and data["articles_trouves"]  # données de la 1re exécution gardées
+
+
+def test_banc_essai_notation(tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("banc", Path(__file__).parent.parent / "scripts" / "banc_essai.py")
+    banc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(banc)
+    (tmp_path / "01_analyse_structure.md").write_text(
+        "L'appel [9] renvoie à une référence absente de la liste. La référence [5] n'est jamais citée.\n"
+        "Le découpage aléatoire après augmentation crée une fuite de données.\n"
+        "Aucune discussion des limites.", encoding="utf-8")
+    res = banc.noter(tmp_path)
+    trouvees = {d["anomalie"] for d in res["detail"] if d["retrouvee"]}
+    assert trouvees == {"hors_liste", "jamais_citee", "fuite", "limites"} and res["total"] == 8
