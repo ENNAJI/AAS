@@ -6,11 +6,11 @@ Usage : uv run python scripts/build_dist.py [dossier_de_sortie]   (défaut : dis
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
 import zipfile
 from pathlib import Path
 
@@ -22,7 +22,9 @@ EXECUTABLE = {"aas.sh", "AAS.command"}
 
 
 def main() -> None:
-    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    # source unique de la version : __version__ dans src/aas/__init__.py (pyproject.toml : version dynamique)
+    version = re.search(r'^__version__ = "([^"]+)"', (ROOT / "src" / "aas" / "__init__.py").read_text(encoding="utf-8"),
+                        re.M).group(1)
     if OUT.exists():
         shutil.rmtree(OUT)
     (OUT / "app").mkdir(parents=True)

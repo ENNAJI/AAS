@@ -1,6 +1,6 @@
 [project]
 name = "aas"
-version = "0.2.0"
+dynamic = ["version"]  # source unique : __version__ dans src/aas/__init__.py
 description = "Analyse critique d'article scientifique assistée par IA (TUI)"
 readme = "README.md"
 authors = [
@@ -16,6 +16,9 @@ dependencies = [
 
 [project.scripts]
 aas = "aas:main"
+
+[tool.hatch.version]
+path = "src/aas/__init__.py"
 
 [build-system]
 requires = ["hatchling"]
