@@ -504,3 +504,29 @@ def test_reviewers_en_parallele(tmp_path):
     assert ia.max_actifs == 2  # deux reviewers à la fois, pas plus
     md = (out / "12_review_simulee.md").read_text(encoding="utf-8")
     assert [md.index(f"## Reviewer {n}") for n in (1, 2, 3, 4)] == sorted(md.index(f"## Reviewer {n}") for n in (1, 2, 3, 4))
+
+
+def test_reprise_analyse_interrompue(tmp_path):
+    from aas.providers import QuotaError
+
+    class Quota(FakeProvider):
+        def complete(self, prompt, system="", web=False):
+            if "Étape 6" in prompt:
+                raise QuotaError("usage limit reached")
+            return super().complete(prompt, system, web)
+
+    doc = load_document(EXEMPLE)
+    steps = ["structure", "contribution", "recherche", "methodologie", "references", "rapport"]
+    out = Analysis(doc, Quota(), {}, Options(sources=["ia"], steps=steps, export=False, verify_refs=False),
+                   tmp_path, out_dir=tmp_path / "Analyse").run()
+    assert not (out / "06_methodologie_reproductibilite.md").exists()  # arrêt sur quota
+
+    ia, events = FakeProvider(), []
+    Analysis(doc, ia, {}, Options(sources=["ia"], steps=steps, export=False, verify_refs=False, reprendre=True),
+             tmp_path, on_event=events.append, out_dir=out).run()
+    repris = [e.step for e in events if e.kind == "done" and e.message.endswith("(repris, sans appel à l'IA)")]
+    assert repris == ["structure", "contribution", "recherche"]
+    assert not any("Étape 1 " in p or "Étape 2 " in p for p in ia.calls)  # pas de nouvel appel pour les étapes faites
+    assert (out / "06_methodologie_reproductibilite.md").exists() and (out / "09_rapport_synthese.md").exists()
+    data = json.loads((out / "donnees.json").read_text(encoding="utf-8"))
+    assert data["donnees"]["contribution"] and data["articles_trouves"]  # données de la 1re exécution gardées

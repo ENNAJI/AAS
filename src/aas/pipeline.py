@@ -81,6 +81,7 @@ class Options:
     export: bool = True  # rapport complet en .docx et .html via pandoc
     verify_refs: bool = True  # contrôle des références par Crossref (étape 7)
     review: review.ReviewConfig | None = None  # paramètres de la review simulée
+    reprendre: bool = False  # analyse interrompue : les documents déjà produits dans le dossier sont gardés
 
 
 def review_key(s: str) -> str:
@@ -472,13 +473,38 @@ class Analysis:
             sources=", ".join(self.opt.sources) or "aucune", date=f"{datetime.now():%d/%m/%Y}"))
 
     # -- exécution ---------------------------------------------------------
+    def _restore(self) -> None:
+        """Reprise : données et articles trouvés des étapes déjà faites (donnees.json du dossier)."""
+        f = self.out / "donnees.json"
+        if not f.exists():
+            return
+        with contextlib.suppress(ValueError, TypeError):
+            old = json.loads(f.read_text(encoding="utf-8"))
+            self.data.update(old.get("donnees") or {})
+            self.found = [Article(**a) for a in old.get("articles_trouves") or []]
+
+    def _done_before(self, sid: str, file: str, title: str) -> bool:
+        """Document de l'étape déjà produit (reprise) : relu sans nouvel appel à l'IA."""
+        path = self.out / f"{file}.md"
+        if not (self.opt.reprendre and path.exists()):
+            return False
+        body = path.read_text(encoding="utf-8")
+        self.md[sid] = body.split(f"<i>{CREDIT}</i></div>", 1)[-1].strip()  # sans l'en-tête ajouté par write()
+        self.emit("start", sid, title)
+        self.emit("done", sid, f"{path} (repris, sans appel à l'IA)")
+        return True
+
     def run(self) -> Path:
+        if self.opt.reprendre:
+            self._restore()
         for sid, file, title in ALL_STEPS:
             if sid not in self.opt.steps:
                 continue
             if self.cancelled:
                 self.emit("log", "", "Analyse interrompue.")
                 break
+            if self._done_before(sid, file, title):
+                continue
             self.emit("start", sid, title)
             try:
                 body = getattr(self, f"_step_{sid}")()

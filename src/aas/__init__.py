@@ -33,12 +33,15 @@ def _cmd_analyse(args, cfg) -> int:
             print(f"Téléchargement de {args.fichier}…", flush=True)
             fichier = fetch_open_access(args.fichier, cfg, downloads_dir(cfg))
             print(f"  {fichier}", flush=True)
+    if args.reprendre and not Path(args.reprendre).expanduser().is_dir():
+        print(f"dossier à reprendre introuvable : {args.reprendre}", file=sys.stderr)
+        return 2
     doc = load_document(fichier)
     provider = make_provider(args.provider or cfg["provider"], cfg, args.model)
     print(f"Connexion à {provider.label}…", flush=True)
     print(f"  réponse : {provider.check()[:80]}", flush=True)
     opts = Options(sources=sources, max_results=args.max, steps=steps,
-                   export=not args.no_export, verify_refs=not args.no_verif)
+                   export=not args.no_export, verify_refs=not args.no_verif, reprendre=bool(args.reprendre))
 
     def show(e):
         if e.kind in ("start", "log", "advance", "error", "finished"):
@@ -46,6 +49,11 @@ def _cmd_analyse(args, cfg) -> int:
                   + e.message,
                   flush=True)
 
+    if args.reprendre:  # analyse interrompue : on complète son dossier
+        out = Path(args.reprendre).expanduser()
+        name = out.name if out.name in ("Analyse", "Review") else "rapport_complet"
+        Analysis(doc, provider, cfg, opts, out, show, out_dir=out, report_name=name).run()
+        return 0
     if args.sortie:  # dossier imposé : pas d'exercice
         Analysis(doc, provider, cfg, opts, Path(args.sortie).expanduser(), show).run()
         return 0
@@ -97,6 +105,8 @@ def main() -> None:
     a.add_argument("-o", "--sortie", help="dossier de sortie (par défaut : nouvel exercice dans Exercices)")
     a.add_argument("--no-export", action="store_true", help="pas d'export DOCX/HTML")
     a.add_argument("--no-verif", action="store_true", help="pas de vérification des références par Crossref")
+    a.add_argument("--reprendre", metavar="DOSSIER",
+                   help="reprendre une analyse interrompue dans ce dossier (étapes déjà produites sautées)")
     sub.add_parser("test", help="tester la connexion à chaque IA")
     sub.add_parser("config", help="créer/afficher le fichier de configuration")
     args = ap.parse_args()

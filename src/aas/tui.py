@@ -243,6 +243,8 @@ class DocumentScreen(Screen):
                         yield SelectionList[str](*[(title, sid, True) for sid, _, title in STEPS], id="steps")
                         yield Checkbox("Vérifier les références citées (Crossref)", True, id="verify")
                         yield Checkbox("Exporter le rapport complet en DOCX et HTML (pandoc)", True, id="export")
+                        yield Checkbox("Reprendre l'analyse interrompue (documents déjà produits gardés, sans appel à l'IA)",
+                                       False, id="resume")
                         with Horizontal(classes="buttons"):
                             yield Button("Lancer l'analyse complète ▶", id="run", variant="primary", disabled=True)
                             yield Button("Diagnostic rapide : structure, méthodologie et améliorations", id="quick", disabled=True)
@@ -552,7 +554,8 @@ class DocumentScreen(Screen):
     def start(self, opts: Options, activity: str) -> None:
         """Lance une activité dans son dossier de l'exercice ; les documents précédents sont archivés."""
         ex = self.app.exercise
-        ex.archive(activity)
+        if not opts.reprendre:  # reprise : on complète le dossier au lieu de l'archiver
+            ex.archive(activity)
         ex.save(derniere_activite=activity)
         self.app.push_screen(RunScreen(self.doc, opts, out_dir=ex.dir(activity), review_dir=ex.dir("Review"),
                                        report_name=activity))
@@ -615,6 +618,12 @@ class DocumentScreen(Screen):
                   f"{escape(str(ex.document(a).relative_to(ex.path))) if done[a] else '[dim]pas encore réalisé[/]'}"
                   for a in exercises.ACTIVITIES]
         self.query_one("#ex-info", Static).update("\n".join(lines))
+        # analyse commencée mais incomplète (quota atteint, interruption) : reprise proposée par défaut
+        faits = len(list(ex.dir("Analyse").glob("0[1-9]_*.md")))
+        resume = self.query_one("#resume", Checkbox)
+        resume.value = 0 < faits < len(STEPS)
+        resume.label = (f"Reprendre l'analyse interrompue ({faits}/{len(STEPS)} documents déjà produits, gardés sans "
+                        "appel à l'IA)" if faits else "Reprendre l'analyse interrompue (aucun document produit)")
 
     @on(Button.Pressed, "#ex-export")
     def _export(self) -> None:
@@ -796,7 +805,8 @@ class DocumentScreen(Screen):
         save_config(cfg)
         opts = Options(sources=sources or ["ia"], max_results=n, steps=steps,
                        export=self.query_one("#export", Checkbox).value,
-                       verify_refs=self.query_one("#verify", Checkbox).value)
+                       verify_refs=self.query_one("#verify", Checkbox).value,
+                       reprendre=self.query_one("#resume", Checkbox).value)
         self.start(opts, "Analyse")
 
     @on(Button.Pressed, "#quick")
