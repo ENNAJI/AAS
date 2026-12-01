@@ -100,9 +100,9 @@ def test_pipeline_end_to_end(tmp_path):
     assert [e.step for e in events if e.kind == "done"] == STEP_IDS
     assert not [e for e in events if e.kind == "error"]
     assert len(list(out.glob("0*.md"))) == 9
-    found = json.loads((out / "recherche.json").read_text())
+    found = json.loads((out / "recherche.json").read_text(encoding="utf-8"))
     assert len(found) == 1 and found[0]["verifie"] is False and found[0]["doi"] == "10.1/abc"
-    data = json.loads((out / "donnees.json").read_text())
+    data = json.loads((out / "donnees.json").read_text(encoding="utf-8"))
     assert data["donnees"]["comparaison"][0]["categorie"] == "D"
     assert any("Crack detection with UAV" in c for c in prov.calls if "Étape 5" in c)  # non cité transmis
 
@@ -160,7 +160,7 @@ def test_review_simulee(tmp_path):
     assert len(prov.calls) == 6  # contexte + prompt + 3 reviewers + éditeur
     assert "PROMPT GÉNÉRÉ" in prov.calls[2] and "FOCUS R2" in prov.calls[3] and "double aveugle" in prov.calls[2]
     assert '"originalite": 0' in prov.calls[2]  # grille générée transmise au reviewer
-    rv = json.loads((out / "review.json").read_text())
+    rv = json.loads((out / "review.json").read_text(encoding="utf-8"))
     b = rv["bilan"]
     assert b["decision"] == "révisions majeures" and b["probabilite_acceptation"] == 35
     assert b["note_globale"] == 2.8 and b["notes_criteres"][0]["note"] == 2  # 2×0,6 + 4×0,4
@@ -173,7 +173,7 @@ def test_review_simulee(tmp_path):
              tmp_path, lambda e: None, out_dir=out).run()
     assert len(prov2.calls) == 1 and "refaire le découpage" in prov2.calls[0] and "fuite" in prov2.calls[0]
     assert (out / "13_recommandations.md").exists()
-    data = json.loads((out / "donnees.json").read_text())["donnees"]
+    data = json.loads((out / "donnees.json").read_text(encoding="utf-8"))["donnees"]
     assert "review" in data and "recommandations" in data
 
 
