@@ -114,14 +114,30 @@ aas test                         # teste chaque IA
 aas -p claude-cli analyse article.pdf -s ia,openalex,arxiv -n 10   # sans interface
 aas analyse article.pdf -e structure,methodologie                  # seulement certaines étapes
 aas analyse 10.1371/journal.pone.0185809                           # article en accès ouvert par DOI (ou arXiv:1505.04597)
+aas analyse manuscrit.pdf --confidentiel                           # pas de recherche web par l'IA, mots-clés seulement
+aas analyse manuscrit.pdf --reprendre ~/Documents/AAS/Exercices/Exercice3*/Analyse   # reprise après interruption
 aas config                       # crée/affiche ~/.config/aas/config.toml
 ```
 
-Raccourcis TUI : `Échap` retour/interruption, `o` ouvrir le dossier des rapports,
+Raccourcis TUI : `Échap` retour/interruption, `Ctrl+O` rouvrir le sélecteur d'article, `o` ouvrir le dossier des rapports,
 `n` nouvelle analyse, `Ctrl+P` palette (dont le choix du thème, mémorisé), `Ctrl+Q` quitter.
 
 Clés d'API : variables d'environnement (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `S2_API_KEY`) ou section `[keys]`
 du fichier de configuration (créé en mode 600). Une clé venue de l'environnement n'est jamais écrite sur disque.
+
+## Coût, confidentialité et reprise
+
+- **Texte envoyé à l'IA** : rubrique par rubrique, sans la bibliographie (traitée à part) ni les métadonnées de
+  soumission ; au-delà de `max_chars` (120 000 caractères), chaque rubrique est raccourcie en proportion. Les étapes
+  Contribution et Méthodologie ne reçoivent que les rubriques utiles.
+- **Cache** : le texte de l'article est placé en tête de chaque invite ; avec l'API Anthropic il est mis en cache
+  (`cache_control`) et relu à environ 10 % du prix par le contexte et les reviewers.
+- **Reviewers en parallèle** : réglage `parallele` (2 par défaut, 1 = l'un après l'autre).
+- **Reprise** : après une interruption (quota, coupure), la case « Reprendre l'analyse interrompue » (ou
+  `--reprendre DOSSIER`) garde les documents déjà produits, sans nouvel appel à l'IA.
+- **Manuscrit confidentiel** (case de l'onglet Analyse ou `--confidentiel`) : pas de recherche web par l'IA ni de
+  détection du domaine ; seuls des mots-clés vont aux bases bibliographiques. Le texte part chez l'IA choisie, sauf
+  avec Ollama (locale).
 
 ## Limites
 
@@ -144,9 +160,13 @@ chromium --headless=new --no-pdf-header-footer --print-to-pdf=docs/tutoriel/Tuto
 ## Tests
 
 ```bash
-uv run pytest                     # sans réseau : les sources sont simulées
+uv run pytest                     # sans réseau ni IA : sources, CLI et TUI simulées
 uv run ruff check src tests scripts
+uv run python scripts/banc_essai.py --dossier <analyse de l'exemple>   # rappel des 8 anomalies volontaires
 ```
+
+GitHub Actions lance les tests sur Linux, Windows et macOS à chaque envoi, et publie le zip de la version portable
+quand une étiquette `vX.Y.Z` est poussée (la version vient de `__version__` dans `src/aas/__init__.py`).
 
 ## Version portable (Windows, Linux, macOS)
 

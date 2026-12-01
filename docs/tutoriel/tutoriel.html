@@ -7,7 +7,7 @@
 <style>
   @page { size: A4; margin: 18mm 16mm 20mm 16mm;
     @bottom-right { content: "Page " counter(page) " / " counter(pages); font: 8.5pt "Noto Sans", sans-serif; color: #6b7280; }
-    @bottom-left { content: "AAS — Tutoriel d'utilisation · v0.2.0"; font: 8.5pt "Noto Sans", sans-serif; color: #6b7280; }
+    @bottom-left { content: "AAS — Tutoriel d'utilisation · v0.3.0"; font: 8.5pt "Noto Sans", sans-serif; color: #6b7280; }
     @top-right { content: "AAS (à la mémoire de ABI) - développé par ENNAJI Moh (Darkus)"; font: italic 8pt "Noto Sans", sans-serif; color: #9ca3af; }
   }
   @page :first { @bottom-right { content: none; } @bottom-left { content: none; } @top-right { content: none; } }
@@ -91,7 +91,7 @@
       la review d'une revue cible choisie dans un catalogue de 75 000 revues et rédige des recommandations d'amélioration.</p>
     <div class="badges"><span>Windows</span><span>macOS</span><span>Linux</span><span>Claude</span><span>ChatGPT / Codex</span><span>Ollama</span><span>OpenAlex</span><span>Crossref</span></div>
   </div>
-  <div class="foot"><span>Version 0.2.0</span><span>Novembre 2026</span></div>
+  <div class="foot"><span>Version 0.3.0</span><span>Novembre 2026</span></div>
 </section>
 
 <!-- ============================ SOMMAIRE ============================ -->
@@ -166,7 +166,7 @@
 
 <!-- ============================ 2. INSTALLATION ============================ -->
 <h1 id="s2">2. Installation et premier lancement</h1>
-<p>Décompressez <code>AAS-0.2.0.zip</code> (ou montez <code>AAS-0.2.0.iso</code>), puis lancez :</p>
+<p>Décompressez <code>AAS-0.3.0.zip</code> (ou montez <code>AAS-0.3.0.iso</code>), puis lancez :</p>
 <table>
   <tr><th>Système</th><th>Interface</th><th>Analyse sans interface</th></tr>
   <tr><td>Windows</td><td>double-clic sur <code>aas.cmd</code></td><td><code>.\aas.cmd analyse article.pdf</code></td></tr>
@@ -216,8 +216,11 @@
 
 <!-- ============================ 4. ARTICLE ============================ -->
 <h1 id="s4">4. Sélection et contrôle de l'article</h1>
-<p>Choisissez l'article dans l'arborescence de gauche ou tapez son chemin. L'onglet <b>Structure</b> affiche, sans
-  aucun appel à l'IA, les éléments principaux d'un article (structure IMRaD) avec un extrait de chacun.</p>
+<p>Choisissez l'article dans l'arborescence de gauche ou tapez son chemin ; vous pouvez aussi taper un <b>DOI</b> ou un
+  <b>identifiant arXiv</b> : le PDF en accès ouvert est téléchargé automatiquement. Une fois l'article chargé, le
+  sélecteur se replie et les onglets prennent toute la largeur (<kbd>Ctrl</kbd>+<kbd>O</kbd> pour le rouvrir).
+  L'onglet <b>Structure</b> présente, sans aucun appel à l'IA, un tableau des éléments principaux (structure IMRaD) :
+  état, nombre de mots, remarque et extrait. Les numéros de ligne des manuscrits soumis sont retirés à la lecture.</p>
 <figure><img src="images/05_article_structure.svg"><figcaption>Figure 5 — Onglet Structure : éléments IMRaD, mots-clés, références avec DOI, appels de citations vers une référence absente ([9]) et référence jamais citée ([5]).</figcaption></figure>
 <p>L'onglet <b>Contenu</b> montre le texte extrait : utile pour vérifier la lecture d'un PDF (deux colonnes, en-têtes).</p>
 <figure><img src="images/06_article_contenu.svg"><figcaption>Figure 6 — Onglet Contenu.</figcaption></figure>
@@ -228,7 +231,16 @@
   la vérification des références (Crossref) et l'export DOCX/HTML.</p>
 <figure><img src="images/07_analyse_options.svg"><figcaption>Figure 7 — Options de l'analyse complète.</figcaption></figure>
 <p>Le <b>diagnostic rapide</b> produit seulement la structure, la méthodologie et les améliorations (3 appels, sans recherche).</p>
-<figure><img src="images/08_analyse_en_cours.svg"><figcaption>Figure 8 — Analyse en cours : étape active avec chronomètre, journal à droite.</figcaption></figure>
+<p>Deux cases complètent les options :</p>
+<ul>
+  <li><b>Reprendre l'analyse interrompue</b> (cochée d'office si une analyse est incomplète, par exemple après une limite
+    de quota) : les documents déjà produits sont gardés, sans nouvel appel à l'IA.</li>
+  <li><b>Manuscrit confidentiel</b> : pas de recherche web par l'IA ni de détection du domaine ; seuls des mots-clés
+    sont envoyés aux bases bibliographiques. Le texte part tout de même chez l'IA choisie, sauf avec Ollama (locale).</li>
+</ul>
+<p>Pour les longs articles, le texte est envoyé rubrique par rubrique (sans la bibliographie, traitée à part) : s'il
+  dépasse la limite, chaque rubrique est raccourcie en proportion, la conclusion n'est jamais perdue.</p>
+<figure><img src="images/08_analyse_en_cours.svg"><figcaption>Figure 8 — Analyse en cours : étape active avec chronomètre, journal à droite et aperçu en direct du dernier document produit.</figcaption></figure>
 <figure><img src="images/09_analyse_terminee.svg"><figcaption>Figure 9 — Analyse terminée.</figcaption></figure>
 <figure><img src="images/10_resultats.svg"><figcaption>Figure 10 — Consultation des documents : liste à gauche, lecture à droite (<kbd>o</kbd> ouvre le dossier).</figcaption></figure>
 
