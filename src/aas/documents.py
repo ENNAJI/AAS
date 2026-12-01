@@ -115,6 +115,31 @@ class ArticleDocument:
         raw = re.sub(r"(\w)-\n(\w)", r"\1\2", raw)  # césure de fin de ligne (« crack de-\ntection »)
         return [k.strip(" .") for k in re.split(r"[;,·•\n]", raw) if 1 < len(k.strip(" .")) < 60][:15]
 
+    def analysis_text(self, limit: int, keys: set[str] | None = None, refs: bool = False) -> str:
+        """Texte envoyé à l'IA : rubriques dans l'ordre du document, sans bibliographie ni métadonnées de soumission
+        (traitées à part) ; `keys` limite aux rubriques utiles à une étape ; `refs` garde le début de la bibliographie
+        (style, appels). Trop long : chaque rubrique longue est raccourcie en proportion (début conservé), au lieu de
+        couper la fin de l'article."""
+        skip = {"administratif"} | (set() if refs else {"references"})
+        blocks = [(n, b) for n, b in section_blocks(self.text)
+                  if b and n not in skip and (keys is None or n in keys or n in ("debut", "titre", "resume"))]
+        if not blocks:  # aucune rubrique reconnue : texte brut
+            blocks = [("debut", self.text)]
+        blocks = [(n, b[:6000] + "\n[… suite de la bibliographie omise …]" if n == "references" and len(b) > 6000 else b)
+                  for n, b in blocks]
+        total = sum(len(b) for _, b in blocks)
+        if total > limit:
+            small = sum(len(b) for _, b in blocks if len(b) <= 2000)  # rubriques courtes gardées entières
+            ratio = max(0.05, (limit - small) / max(1, total - small))
+            cut = []
+            for n, b in blocks:
+                if len(b) > 2000 and len(b) * ratio < len(b):
+                    keep = int(len(b) * ratio)
+                    b = b[:keep].rstrip() + f"\n[… {len(b) - keep} caractères omis dans cette rubrique …]"
+                cut.append((n, b))
+            blocks = cut
+        return "\n\n".join(b for _, b in blocks)
+
     @property
     def body(self) -> str:
         keys = ("introduction", "etat_de_l_art", "methodes", "resultats", "discussion", "conclusion")
@@ -299,8 +324,8 @@ def read_text(path: Path) -> tuple[str, int]:
 _NUM = r"(?:(?:\d+(?:\.\d+)*|[IVX]+|[A-H])[.)]?\s+)?"
 
 
-def split_sections(text: str) -> dict[str, str]:
-    """Découpe le texte selon les titres de rubriques reconnus (ligne courte, éventuellement numérotée)."""
+def section_blocks(text: str) -> list[tuple[str, str]]:
+    """Blocs (rubrique, texte) dans l'ordre du document ; « debut » = ce qui précède la première rubrique reconnue."""
     lines = text.splitlines()
     marks = []  # (n° de ligne, rubrique, texte placé sur la même ligne)
     parent_known = False  # dernière section numérotée de premier niveau reconnue ?
@@ -334,11 +359,18 @@ def split_sections(text: str) -> dict[str, str]:
                 name = "autres"  # section de premier niveau non standard : isolée
         if name:
             marks.append((i, name, ""))
-    out = {k: "" for k in SECTIONS}
-    out["autres"] = ""
+    blocks = [("debut", "\n".join(lines[:marks[0][0] if marks else len(lines)]).strip())]
     for n, (i, name, inline) in enumerate(marks):
         end = marks[n + 1][0] if n + 1 < len(marks) else len(lines)
-        body = "\n".join([inline] + lines[i + 1:end]).strip()
+        blocks.append((name, "\n".join([inline] + lines[i + 1:end]).strip()))
+    return blocks
+
+
+def split_sections(text: str) -> dict[str, str]:
+    """Découpe le texte selon les titres de rubriques reconnus (ligne courte, éventuellement numérotée)."""
+    out = {k: "" for k in SECTIONS}
+    out["autres"] = ""
+    for name, body in section_blocks(text)[1:]:
         if name == "references" and out[name]:  # « References » répété en pied de page : on garde la liste la plus longue
             if len(body) > len(out[name]):
                 out[name] = body

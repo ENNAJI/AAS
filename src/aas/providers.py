@@ -20,6 +20,11 @@ TIMEOUT = 900  # une étape d'analyse sur un long brevet peut prendre plusieurs 
 PING = "Test de connexion. Réponds uniquement : OK"
 
 
+# Repère placé après le texte de l'article (en tête d'invite) : l'API Anthropic met ce préfixe en cache
+# (cache_control), les autres fournisseurs reçoivent un simple saut de ligne.
+CACHE_BREAK = "\n\n<!-- fin du texte de l'article -->\n\n"
+
+
 class ProviderError(RuntimeError):
     pass
 
@@ -353,6 +358,7 @@ def _http_error(service: str, e: httpx.HTTPError) -> ProviderError:
 
 class AnthropicAPI(Provider):
     name, label, uses_key = "anthropic", "Claude (API Anthropic)", True
+    caches_prompt = True
     URL = "https://api.anthropic.com/v1"
 
     def available(self):
@@ -363,8 +369,14 @@ class AnthropicAPI(Provider):
         return {"x-api-key": self.key, "anthropic-version": "2023-06-01"}
 
     def complete(self, prompt, system="", web=False):
+        if CACHE_BREAK in prompt:  # texte de l'article en cache : relu à ~10 % du prix par les étapes suivantes
+            head, tail = prompt.split(CACHE_BREAK, 1)
+            content = [{"type": "text", "text": head, "cache_control": {"type": "ephemeral"}},
+                       {"type": "text", "text": tail}]
+        else:
+            content = prompt
         body = {"model": self.model or "claude-opus-5-5", "max_tokens": 16000,
-                "messages": [{"role": "user", "content": prompt}]}
+                "messages": [{"role": "user", "content": content}]}
         if system:
             body["system"] = system
         try:

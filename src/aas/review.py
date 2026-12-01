@@ -189,14 +189,10 @@ def severity(c: ReviewConfig) -> str:
 
 CONTEXTE = """# Review — chargement du contexte de l'article
 
-Lis attentivement le manuscrit ci-dessous. Tu prépares la **fiche de contexte** que recevront ensuite le concepteur
+Lis attentivement le manuscrit fourni plus haut. Tu prépares la **fiche de contexte** que recevront ensuite le concepteur
 de la grille de review, chaque reviewer et l'éditeur : elle doit être fidèle, précise et localisée (sections, figures,
 tableaux, équations, numéros de références), sans jugement de valeur à ce stade.
 
-Texte du manuscrit :
-<<<
-{text}
->>>
 
 Rédige la fiche :
 1. **Identité** : titre, type d'article, discipline et sous-discipline, public visé.
@@ -286,10 +282,6 @@ Grille d'évaluation à appliquer (critère : attentes) :
 Fiche de contexte de l'article (préparée en amont) :
 {fiche}
 
-Texte complet du manuscrit :
-<<<
-{text}
->>>
 
 Rédige ton rapport comme dans le système de soumission d'une revue :
 1. **Résumé du manuscrit** (5 lignes, avec tes propres mots).

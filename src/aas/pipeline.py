@@ -17,7 +17,7 @@ from pathlib import Path
 from . import CREDIT, prompts, review
 from .documents import ArticleDocument
 from .jsonutil import extract_json, strip_json
-from .providers import QUOTA, Provider
+from .providers import CACHE_BREAK, QUOTA, Provider
 from .search import (
     AISource,
     Article,
@@ -29,6 +29,10 @@ from .search import (
     dump,
     mark_cited,
 )
+
+# Rubriques envoyées aux étapes ciblées (le titre, le résumé et le début du document le sont toujours)
+CONTRIBUTION_KEYS = {"mots_cles", "points_forts", "introduction", "etat_de_l_art", "discussion", "conclusion"}
+METHODES_KEYS = {"methodes", "resultats", "discussion", "annexes", "autres"}
 
 # (identifiant, fichier produit, titre)
 STEPS = [
@@ -118,6 +122,8 @@ class Analysis:
         self.on_event(Event(kind, step, message))
 
     def ask(self, prompt: str, web: bool = False) -> str:
+        if not getattr(self.provider, "caches_prompt", False):
+            prompt = prompt.replace(CACHE_BREAK, "\n\n")
         for attempt in range(3):  # coupure réseau passagère : on réessaie avant d'abandonner l'étape
             try:
                 return self.provider.complete(prompt, prompts.SYSTEM, web=web)
@@ -129,10 +135,23 @@ class Analysis:
         raise AssertionError("inatteignable")
 
     @property
+    def limit(self) -> int:
+        return int(self.cfg.get("max_chars", 120_000))
+
+    @property
     def text(self) -> str:
-        limit = int(self.cfg.get("max_chars", 120_000))
-        t = self.doc.text
-        return t if len(t) <= limit else t[:limit] + "\n[… texte tronqué pour l'analyse …]"
+        """Texte complet pour l'IA (sans bibliographie), raccourci rubrique par rubrique si besoin."""
+        return self.doc.analysis_text(self.limit)
+
+    def text_for(self, keys: set[str]) -> str:
+        """Rubriques utiles à une étape ; texte complet si elles sont absentes ou mal détectées."""
+        t = self.doc.analysis_text(self.limit, keys)
+        return t if len(t) - len(self.doc.abstract) > 3000 else self.text
+
+    @staticmethod
+    def with_article(text: str, instructions: str) -> str:
+        """Article en tête d'invite (préfixe identique d'une étape à l'autre : mis en cache), consignes ensuite."""
+        return f"Texte de l'article :\n<<<\n{text}\n>>>{CACHE_BREAK}{instructions}"
 
     def article_summary(self) -> str:
         c = self.data.get("contribution") or {}
@@ -169,12 +188,13 @@ class Analysis:
     # -- étapes ------------------------------------------------------------
     def _step_structure(self) -> str:
         stats = json.dumps(self.doc.stats(), ensure_ascii=False, indent=1)
-        rep = self.ask(prompts.STRUCTURE.format(stats=stats, text=self.text))
+        rep = self.ask(self.with_article(self.doc.analysis_text(self.limit, refs=True),
+                                         prompts.STRUCTURE.format(stats=stats)))
         self.data["structure"] = extract_json(rep) or {}
         return strip_json(rep)
 
     def _step_contribution(self) -> str:
-        rep = self.ask(prompts.CONTRIBUTION.format(text=self.text))
+        rep = self.ask(self.with_article(self.text_for(CONTRIBUTION_KEYS), prompts.CONTRIBUTION))
         self.data["contribution"] = extract_json(rep) or {}
         return strip_json(rep)
 
@@ -282,7 +302,8 @@ class Analysis:
         return strip_json(rep)
 
     def _step_methodologie(self) -> str:
-        rep = self.ask(prompts.METHODOLOGIE.format(article=self.article_summary(), text=self.text))
+        rep = self.ask(self.with_article(self.text_for(METHODES_KEYS),
+                                         prompts.METHODOLOGIE.format(article=self.article_summary())))
         self.data["methodologie"] = extract_json(rep) or {}
         return strip_json(rep)
 
@@ -343,7 +364,7 @@ class Analysis:
         return f[:20_000] if f else f"Titre : {self.doc.title}\nRésumé : {self.doc.abstract[:3000]}"
 
     def _step_contexte(self) -> str:
-        rep = self.ask(review.CONTEXTE.format(text=self.text))
+        rep = self.ask(self.with_article(self.text, review.CONTEXTE))
         self.data["contexte"] = {"fiche": strip_json(rep), "donnees": extract_json(rep) or {}}
         return strip_json(rep)
 
@@ -379,13 +400,13 @@ class Analysis:
             if self.cancelled:
                 break
             self.emit("log", "review", f"Reviewer {n}/{len(profils)} : {review.PROFILS[prof][0]}")
-            rep = self.ask(review.REVIEWER.format(
+            rep = self.ask(self.with_article(self.text, review.REVIEWER.format(
                 n=n, total=len(profils), prompt=prompt, profil=review.PROFILS[prof][1],
                 focus=focus.get(n) or review.PROFILS[prof][1], aveugle=review.AVEUGLE if c.evaluation == "double" else "",
                 contexte=ctx, grille="\n".join(f"- {g['critere']} ({g['libelle']}, poids {g['poids']:g}) : "
                                                f"{g.get('attentes', '')}" for g in grille),
-                fiche=self._fiche(), text=self.text,
-                notes=", ".join(f'"{g["critere"]}": 0' for g in grille)))
+                fiche=self._fiche(),
+                notes=", ".join(f'"{g["critere"]}": 0' for g in grille))))
             js = extract_json(rep)
             js = js if isinstance(js, dict) else {}
             notes = {review_key(k): v for k, v in (js.get("notes") or {}).items() if isinstance(v, (int, float))}

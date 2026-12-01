@@ -430,3 +430,46 @@ def test_bandeau_titre_et_bibliographie_plos():
                       "12256 PMID: 25954052", "2. Brandle M. Plant diversity. 2001.", "3. Benton TG. Birds. 2003."])
     sections = split_sections("Title of the paper\n\n1. Introduction\nText [1-3].\n\n" + refs)
     assert len(split_references(sections["references"])) == 3
+
+
+def test_texte_analyse_par_rubriques(tmp_path):
+    corps = "\n\n".join(f"{t}\n" + (mot * 3000) for t, mot in (
+        ("1. Introduction", "intro "), ("2. Methods", "method "), ("3. Results", "result "),
+        ("4. Discussion", "discuss "), ("5. Conclusion", "FINALE ")))
+    f = tmp_path / "long.txt"
+    f.write_text("Long article title for testing\n\nAbstract\nShort abstract.\n\n" + corps
+                 + "\n\nReferences\n[1] A. Author, Title, 2020.\n[2] B. Author, Other, 2021.\n", encoding="utf-8")
+    d = load_document(f)
+    t = d.analysis_text(40_000)
+    assert len(t) < 42_000 and "FINALE" in t and "rubrique …]" in t  # la conclusion n'est plus coupée
+    assert "[1] A. Author" not in t and "[1] A. Author" in d.analysis_text(40_000, refs=True)
+    cible = d.analysis_text(200_000, {"methodes"})
+    assert "method" in cible and "discuss" not in cible and "Short abstract" in cible
+
+
+def test_article_en_tete_et_cache(tmp_path, monkeypatch):
+    import httpx
+
+    from aas.providers import CACHE_BREAK, AnthropicAPI
+    from aas.review import ReviewConfig
+    fake = FakeProvider()
+    opts = Options(sources=[], steps=["structure", "contexte", "prompt_review", "review"],
+                   review=ReviewConfig(reviewers=2), export=False)
+    Analysis(load_document(EXEMPLE), fake, {"max_chars": 120_000}, opts, tmp_path).run()
+    avec_texte = [p for p in fake.calls if p.startswith("Texte de l'article :")]
+    assert len(avec_texte) == 4 and all(CACHE_BREAK not in p for p in fake.calls)  # structure, contexte, 2 reviewers
+    prefixe = avec_texte[1].split(">>>")[0]
+    assert all(p.startswith(prefixe) for p in avec_texte[1:])  # contexte et reviewers : même préfixe (cache)
+
+    sent = {}
+
+    def post(url, json, headers, timeout):
+        sent.update(json)
+        return httpx.Response(200, json={"content": [{"type": "text", "text": "ok"}]},
+                              request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    api = AnthropicAPI("claude-opus-5-5", {"keys": {"anthropic": "sk-test"}})
+    assert api.complete(Analysis.with_article("ARTICLE", "CONSIGNES")) == "ok"
+    bloc = sent["messages"][0]["content"]
+    assert bloc[0]["cache_control"] == {"type": "ephemeral"} and "ARTICLE" in bloc[0]["text"] and bloc[1]["text"] == "CONSIGNES"

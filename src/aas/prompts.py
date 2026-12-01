@@ -19,11 +19,6 @@ STRUCTURE = """# Étape 1 — Analyse de la structure de l'article
 Pré-analyse automatique (heuristique, à confirmer) :
 {stats}
 
-Texte de l'article fourni :
-<<<
-{text}
->>>
-
 Rédige le document « Analyse de la structure de l'article » :
 0. **Éléments principaux** (en tête du document) : tableau Élément | Présent | Qualité | Observation pour le Titre,
    le Résumé, l'Introduction, les Méthodes, les Résultats, la Discussion / conclusion et les Références.
@@ -46,11 +41,6 @@ Rédige le document « Analyse de la structure de l'article » :
 """ + ANOMALY_SCHEMA.replace("PREFIX", "S")
 
 CONTRIBUTION = """# Étape 2 — Contribution, question de recherche et mots-clés
-
-Texte de l'article fourni :
-<<<
-{text}
->>>
 
 Rédige le document « Contribution de l'article » :
 1. **L'article en une phrase**, domaine, problème traité, question de recherche ou hypothèses, objectifs.
@@ -129,11 +119,6 @@ METHODOLOGIE = """# Étape 6 — Méthodologie, validité et reproductibilité
 
 Contributions de l'article :
 {article}
-
-Texte de l'article fourni :
-<<<
-{text}
->>>
 
 Rédige le document « Méthodologie, validité et reproductibilité » :
 1. **Type d'étude et grille applicable** (CONSORT, PRISMA, STROBE, ARRIVE, STARD, CARE, ou critères usuels du domaine :
