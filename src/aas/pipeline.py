@@ -82,6 +82,8 @@ class Options:
     verify_refs: bool = True  # contrôle des références par Crossref (étape 7)
     review: review.ReviewConfig | None = None  # paramètres de la review simulée
     reprendre: bool = False  # analyse interrompue : les documents déjà produits dans le dossier sont gardés
+    # manuscrit confidentiel : pas de recherche web par l'IA, seuls des mots-clés vont aux bases bibliographiques
+    confidentiel: bool = False
 
 
 def review_key(s: str) -> str:
@@ -124,6 +126,7 @@ class Analysis:
         self.on_event(Event(kind, step, message))
 
     def ask(self, prompt: str, web: bool = False) -> str:
+        web = web and not self.opt.confidentiel
         if not getattr(self.provider, "caches_prompt", False):
             prompt = prompt.replace(CACHE_BREAK, "\n\n")
         for attempt in range(3):  # coupure réseau passagère : on réessaie avant d'abandonner l'étape
@@ -203,16 +206,24 @@ class Analysis:
     def _queries(self) -> dict[str, list[str]]:
         c = self.data.get("contribution")
         q = dict(c.get("requetes", {})) if isinstance(c, dict) else {}
-        base = self.doc.title or self.doc.name
+        # mode confidentiel : jamais le titre du manuscrit en requête, seulement des mots-clés
+        base = "" if self.opt.confidentiel else self.doc.title or self.doc.name
         if not q.get("libre"):
-            q["libre"] = [base]
+            q["libre"] = [base] if base else []
         if not q.get("api"):
-            q["api"] = [" ".join(self.doc.keywords[:5]) or base]
+            kw = " ".join(self.doc.keywords[:5]) or base
+            q["api"] = [kw] if kw else []
         return q
 
     def _step_recherche(self) -> str:
         q, found, limit = self._queries(), [], self.opt.max_results
         for src in self.opt.sources:
+            if self.opt.confidentiel and src == "ia":
+                self.emit("log", "recherche", "Mode confidentiel : recherche web par l'IA désactivée.")
+                continue
+            if src in API_SOURCES and not q["api"]:
+                self.emit("log", "recherche", f"{src} : aucun mot-clé à rechercher (mode confidentiel), source ignorée.")
+                continue
             try:
                 if src == "ia":
                     self.emit("log", "recherche", "Recherche par l'IA en cours…")
@@ -495,6 +506,12 @@ class Analysis:
         return True
 
     def run(self) -> Path:
+        if self.opt.confidentiel:
+            local = self.provider.name == "ollama"
+            self.emit("log", "", "Mode confidentiel : pas de recherche web par l'IA ; seuls des mots-clés vont aux bases "
+                      "bibliographiques. " + ("IA locale (Ollama) : le texte reste sur la machine." if local else
+                      f"Le texte du manuscrit est tout de même envoyé à {self.provider.label} ; seule l'IA locale "
+                      "Ollama le garde sur la machine."))
         if self.opt.reprendre:
             self._restore()
         for sid, file, title in ALL_STEPS:

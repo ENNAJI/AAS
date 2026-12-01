@@ -19,7 +19,8 @@ DEFAULTS: dict = {
     "exercices_dir": "~/Documents/AAS/Exercices",  # un dossier par exercice, un sous-dossier par activité
     "export_dir": "~/Documents",  # destination proposée pour l'export des documents
     "max_chars": 120_000,
-    "parallele": 2,  # appels simultanés à l'IA pour les reviewers (1 = l'un après l'autre)
+    "parallele": 2,
+    "confidentiel": False,  # mode « manuscrit confidentiel » (case de l'onglet Analyse)  # appels simultanés à l'IA pour les reviewers (1 = l'un après l'autre)
     "models": {
         "claude-cli": "",
         "codex-cli": "",

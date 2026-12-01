@@ -245,6 +245,9 @@ class DocumentScreen(Screen):
                         yield Checkbox("Exporter le rapport complet en DOCX et HTML (pandoc)", True, id="export")
                         yield Checkbox("Reprendre l'analyse interrompue (documents déjà produits gardés, sans appel à l'IA)",
                                        False, id="resume")
+                        yield Checkbox("Manuscrit confidentiel : pas de recherche web par l'IA ni de détection du domaine ; "
+                                       "seuls des mots-clés sortent (Ollama : rien ne sort)",
+                                       bool(self.app.cfg.get("confidentiel")), id="confid")
                         with Horizontal(classes="buttons"):
                             yield Button("Lancer l'analyse complète ▶", id="run", variant="primary", disabled=True)
                             yield Button("Diagnostic rapide : structure, méthodologie et améliorations", id="quick", disabled=True)
@@ -395,8 +398,21 @@ class DocumentScreen(Screen):
         found = self.app.catalogue.find(val("#rv-disc"), text, quart)
         ol.add_options([Option(escape(j.ligne()), id=j.id) for j in found])
 
+    def confidentiel(self) -> bool:
+        return self.query_one("#confid", Checkbox).value
+
+    @on(Checkbox.Changed, "#confid")
+    def _confid(self, event: Checkbox.Changed) -> None:
+        self.app.cfg["confidentiel"] = event.value
+        save_config(self.app.cfg)
+
     @on(Button.Pressed, "#rv-detect")
     def _detect(self) -> None:
+        if self.confidentiel():  # la détection envoie le titre et le résumé à OpenAlex
+            self.notify("Mode confidentiel : la détection du domaine enverrait le titre et le résumé à OpenAlex. "
+                        "Choisir la revue cible en mode manuel, ou décocher « Manuscrit confidentiel ».",
+                        severity="warning", timeout=8)
+            return
         if not self.doc or not self.app.catalogue.journals:
             self.notify("Catalogue des revues pas encore chargé.", severity="warning")
             return
@@ -547,7 +563,8 @@ class DocumentScreen(Screen):
         c = self.review_config()
         self.app.cfg["review"] = {**c.to_dict(), "mode": "auto" if self.auto() else "manuel"}
         save_config(self.app.cfg)
-        opts = Options(sources=[], steps=list(REVIEW_IDS), export=self.query_one("#export", Checkbox).value, review=c)
+        opts = Options(sources=[], steps=list(REVIEW_IDS), export=self.query_one("#export", Checkbox).value, review=c,
+                       confidentiel=self.confidentiel())
         self.save_state()
         self.start(opts, "Review")
 
@@ -806,14 +823,14 @@ class DocumentScreen(Screen):
         opts = Options(sources=sources or ["ia"], max_results=n, steps=steps,
                        export=self.query_one("#export", Checkbox).value,
                        verify_refs=self.query_one("#verify", Checkbox).value,
-                       reprendre=self.query_one("#resume", Checkbox).value)
+                       reprendre=self.query_one("#resume", Checkbox).value, confidentiel=self.confidentiel())
         self.start(opts, "Analyse")
 
     @on(Button.Pressed, "#quick")
     def _quick(self) -> None:
         """Sans recherche bibliographique : structure, méthodologie, puis faiblesses et améliorations."""
         opts = Options(sources=[], steps=["structure", "methodologie", "ameliorations"],
-                       export=self.query_one("#export", Checkbox).value)
+                       export=self.query_one("#export", Checkbox).value, confidentiel=self.confidentiel())
         self.start(opts, "Analyse")
 
 

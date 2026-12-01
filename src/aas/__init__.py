@@ -41,7 +41,8 @@ def _cmd_analyse(args, cfg) -> int:
     print(f"Connexion à {provider.label}…", flush=True)
     print(f"  réponse : {provider.check()[:80]}", flush=True)
     opts = Options(sources=sources, max_results=args.max, steps=steps,
-                   export=not args.no_export, verify_refs=not args.no_verif, reprendre=bool(args.reprendre))
+                   export=not args.no_export, verify_refs=not args.no_verif, reprendre=bool(args.reprendre),
+                   confidentiel=args.confidentiel or bool(cfg.get("confidentiel")))
 
     def show(e):
         if e.kind in ("start", "log", "advance", "error", "finished"):
@@ -105,6 +106,8 @@ def main() -> None:
     a.add_argument("-o", "--sortie", help="dossier de sortie (par défaut : nouvel exercice dans Exercices)")
     a.add_argument("--no-export", action="store_true", help="pas d'export DOCX/HTML")
     a.add_argument("--no-verif", action="store_true", help="pas de vérification des références par Crossref")
+    a.add_argument("--confidentiel", action="store_true",
+                   help="manuscrit confidentiel : pas de recherche web par l'IA, seuls des mots-clés sortent")
     a.add_argument("--reprendre", metavar="DOSSIER",
                    help="reprendre une analyse interrompue dans ce dossier (étapes déjà produites sautées)")
     sub.add_parser("test", help="tester la connexion à chaque IA")

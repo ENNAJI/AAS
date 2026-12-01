@@ -661,3 +661,31 @@ def test_tui_article_et_diagnostic(monkeypatch, tmp_path):
 
     docs = asyncio.run(scenario())
     assert docs == ["01_analyse_structure.md", "06_methodologie_reproductibilite.md", "08_faiblesses_ameliorations.md"]
+
+
+def test_mode_confidentiel(tmp_path, monkeypatch):
+    from aas import pipeline
+
+    class Espion(FakeProvider):
+        def complete(self, prompt, system="", web=False):
+            self.web = getattr(self, "web", False) or web
+            return super().complete(prompt, system, web)
+
+    requetes = []
+
+    class Base:
+        def __init__(self, cfg):
+            pass
+
+        def search(self, queries, limit):
+            requetes.extend(queries)
+            return []
+
+    monkeypatch.setitem(pipeline.API_SOURCES, "openalex", Base)
+    doc = load_document(EXEMPLE)
+    ia, events = Espion(), []
+    opts = Options(sources=["ia", "openalex"], steps=["recherche"], export=False, confidentiel=True)
+    Analysis(doc, ia, {}, opts, tmp_path, on_event=events.append).run()
+    assert not ia.calls and not getattr(ia, "web", False)  # pas de recherche par l'IA
+    assert requetes and all(doc.title not in q for q in requetes)  # mots-clés seulement, jamais le titre
+    assert any("Mode confidentiel" in e.message and "envoyé" in e.message for e in events)
